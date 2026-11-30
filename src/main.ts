@@ -114,12 +114,28 @@ document.querySelectorAll<HTMLButtonElement>(".tab").forEach((btn) => {
   });
 });
 
+function clearDryRunResults() {
+  currentPlan = null;
+  planDirty = false;
+  $("plan-summary").classList.add("hidden");
+  $("import-log").classList.add("hidden");
+  $("media-mode-warn").classList.add("hidden");
+  $<HTMLButtonElement>("btn-execute").disabled = true;
+  syncMediaModeOptions(false, false, false);
+  $<HTMLSelectElement>("media-mode").value = "AllSameRule";
+  updateMediaSubgroupsVisibility();
+}
+
 // Source kind switching
 $<HTMLSelectElement>("source-kind").addEventListener("change", () => {
   const kind = $<HTMLSelectElement>("source-kind").value;
   $("source-path-group").classList.toggle("hidden", kind === "MtpDevice");
   $("source-mtp-group").classList.toggle("hidden", kind !== "MtpDevice");
+  clearDryRunResults();
 });
+
+$<HTMLInputElement>("source-path").addEventListener("input", clearDryRunResults);
+$<HTMLSelectElement>("mtp-select").addEventListener("change", clearDryRunResults);
 
 // Preset folder templates
 document.querySelectorAll<HTMLButtonElement>(".preset-btn").forEach((btn) => {
@@ -255,6 +271,7 @@ async function refreshEnvironment() {
     chip.textContent = d;
     chip.addEventListener("click", () => {
       $<HTMLInputElement>("source-path").value = d;
+      clearDryRunResults();
     });
     drivesRow.appendChild(chip);
   }
@@ -386,6 +403,7 @@ $("btn-browse-source").addEventListener("click", async () => {
   });
   if (typeof selected === "string") {
     $<HTMLInputElement>("source-path").value = selected;
+    clearDryRunResults();
   }
 });
 
