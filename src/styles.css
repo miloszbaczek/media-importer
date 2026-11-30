@@ -180,7 +180,7 @@ th { color: var(--muted); position: sticky; top: 0; background: var(--surface); 
 }
 
 .hint { color: var(--muted); font-size: 12px; line-height: 1.5; }
-.hidden { display: none; }
+.hidden { display: none !important; }
 
 .detected-devices {
   background: var(--bg);
@@ -252,4 +252,116 @@ th { color: var(--muted); position: sticky; top: 0; background: var(--surface); 
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.warn-icon {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.18);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.subtabs {
+  display: flex;
+  gap: 8px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 12px;
+}
+.subtab {
+  background: transparent;
+  color: var(--muted);
+  border: none;
+  padding: 7px 14px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 13px;
+  border-bottom: 2px solid transparent;
+}
+.subtab.active {
+  color: var(--text);
+  border-bottom-color: var(--primary);
+}
+.subtab-panel { display: none; }
+.subtab-panel.active { display: block; }
+
+.tree-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+  gap: 10px;
+}
+.folder-tree {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 14px;
+  max-height: 360px;
+  overflow: auto;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 13px;
+}
+.tree-list {
+  list-style: none;
+  margin: 2px 0;
+  padding-left: 18px;
+}
+.tree-root {
+  padding-left: 0;
+}
+.tree-node {
+  padding: 3px 0;
+}
+.tree-count {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: 20px;
+}
+.modal-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px;
+  max-width: 640px;
+  width: 100%;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+}
+.modal-card h3 {
+  margin: 0 0 8px;
+  font-size: 17px;
+}
+.conflict-paths {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin: 10px 0 14px;
+  font-size: 12px;
+  line-height: 1.6;
+  word-break: break-all;
+}
+.modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.btn-warn {
+  background: var(--warn);
+  color: #1f1400;
 }

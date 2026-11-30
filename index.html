@@ -86,6 +86,55 @@
                 </div>
               </div>
 
+              <div class="field">
+                <label>
+                  Obsługa zdjęć, RAW i filmów
+                  <span id="media-mode-warn" class="warn-icon hidden" title="W paczce wykryto różne typy mediów — sprawdź wybraną regułę obsługi.">⚠️ Wykryto różne typy mediów</span>
+                </label>
+                <select id="media-mode">
+                  <option value="AllSameRule">Wspólna reguła katalogów</option>
+                  <option value="SeparateRules">Osobne reguły dla zdjęć, RAW i filmów</option>
+                </select>
+              </div>
+
+              <div id="raw-root-group" class="field hidden">
+                <label>Folder główny dla obrazów RAW (opcjonalnie — puste = ten sam co dla zdjęć)</label>
+                <div class="row">
+                  <input id="raw-dest-root" type="text" placeholder="np. D:\RAW (puste = folder główny powyżej)" />
+                  <button id="btn-browse-raw-dest" class="btn-secondary">Wybierz...</button>
+                </div>
+              </div>
+
+              <div id="raw-template-group" class="field hidden">
+                <label>Szablon podkatalogów dla obrazów RAW (tokeny)</label>
+                <input id="raw-folder-template" type="text" placeholder="{YYYY}/{MM}/{DD}" />
+                <div class="chip-row">
+                  <button class="chip raw-preset-btn" data-tpl="{YYYY}/{MM}/{DD}">YYYY/MM/DD</button>
+                  <button class="chip raw-preset-btn" data-tpl="RAW/{YYYY}/{MM}/{DD}">RAW/YYYY/MM/DD</button>
+                  <button class="chip raw-preset-btn" data-tpl="RAW/{YYYY-MM}">RAW/YYYY-MM</button>
+                  <button class="chip raw-preset-btn" data-tpl="{YYYY}/{MM}/RAW">YYYY/MM/RAW</button>
+                </div>
+              </div>
+
+              <div id="video-root-group" class="field hidden">
+                <label>Folder główny dla filmów (opcjonalnie — puste = ten sam co dla zdjęć)</label>
+                <div class="row">
+                  <input id="video-dest-root" type="text" placeholder="np. D:\Filmy (puste = folder główny powyżej)" />
+                  <button id="btn-browse-video-dest" class="btn-secondary">Wybierz...</button>
+                </div>
+              </div>
+
+              <div id="video-template-group" class="field hidden">
+                <label>Szablon podkatalogów dla filmów (tokeny)</label>
+                <input id="video-folder-template" type="text" placeholder="{YYYY}/{MM}/{DD}" />
+                <div class="chip-row">
+                  <button class="chip video-preset-btn" data-tpl="{YYYY}/{MM}/{DD}">YYYY/MM/DD</button>
+                  <button class="chip video-preset-btn" data-tpl="Filmy/{YYYY}/{MM}/{DD}">Filmy/YYYY/MM/DD</button>
+                  <button class="chip video-preset-btn" data-tpl="Filmy/{YYYY-MM}">Filmy/YYYY-MM</button>
+                  <button class="chip video-preset-btn" data-tpl="{YYYY}/{MM}/Filmy">YYYY/MM/Filmy</button>
+                </div>
+              </div>
+
               <div class="actions-row">
                 <button id="btn-plan" class="btn-primary">Skanuj i pokaż podgląd (Dry Run)</button>
                 <button id="btn-execute" class="btn-success" disabled>Rozpocznij import</button>
@@ -107,8 +156,12 @@
           <div id="plan-summary" class="card hidden">
             <div class="summary-bar">
               <div><strong>Przeskanowano:</strong> <span id="sum-total">0</span></div>
+              <div><strong>Zdjęcia:</strong> <span id="sum-images">0</span></div>
+              <div><strong>RAW:</strong> <span id="sum-raw">0</span></div>
+              <div><strong>Filmy:</strong> <span id="sum-videos">0</span></div>
               <div><strong>Do importu:</strong> <span id="sum-import">0</span></div>
               <div><strong>Duplikaty (pominięte):</strong> <span id="sum-dups">0</span></div>
+              <div><strong>Konflikty nazw:</strong> <span id="sum-conflicts">0</span></div>
               <div><strong>Bez daty EXIF:</strong> <span id="sum-nodate">0</span></div>
               <div><strong>Bez autora:</strong> <span id="sum-noauthor">0</span></div>
             </div>
@@ -116,20 +169,36 @@
               <div class="detected-devices-title">Wykryte urządzenia w skanie (przypisz do autora 1 kliknięciem):</div>
               <div id="detected-devices-list" class="detected-devices-list"></div>
             </div>
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Plik źródłowy</th>
-                    <th>Data</th>
-                    <th>Urządzenie</th>
-                    <th>Autor (EXIF / Baza)</th>
-                    <th>Ścieżka docelowa</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody id="plan-tbody"></tbody>
-              </table>
+
+            <div class="subtabs">
+              <button class="subtab active" data-subtab="list">Lista plików</button>
+              <button class="subtab" data-subtab="tree">Drzewo katalogów docelowych</button>
+            </div>
+
+            <div id="subtab-list" class="subtab-panel active">
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Plik źródłowy</th>
+                      <th>Data</th>
+                      <th>Urządzenie</th>
+                      <th>Autor (EXIF / Baza)</th>
+                      <th>Ścieżka docelowa</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody id="plan-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div id="subtab-tree" class="subtab-panel">
+              <div class="tree-toolbar">
+                <span class="hint">Katalogi, do których trafią nowe pliki (do wskazania w programie katalogującym):</span>
+                <button id="btn-copy-folders" class="btn-secondary">Kopiuj listę folderów</button>
+              </div>
+              <div id="folder-tree" class="folder-tree"></div>
             </div>
           </div>
 
@@ -201,6 +270,9 @@
             <div class="checkbox-row">
               <label><input id="opt-move-local" type="checkbox" /> Przenoś pliki zamiast kopiować (dotyczy tylko folderów lokalnych)</label>
             </div>
+            <div class="checkbox-row">
+              <label><input id="opt-dedup-global" type="checkbox" /> Globalna deduplikacja po historii importu (pomijaj identyczne pliki nawet pod inną nazwą)</label>
+            </div>
             <div class="field">
               <label>Ścieżka do ExifTool (opcjonalnie — puste = wykrywanie automatyczne)</label>
               <input id="exiftool-path" type="text" placeholder="Automatycznie" />
@@ -218,6 +290,28 @@
         </section>
       </main>
     </div>
+
+    <!-- MODAL KONFLIKTU NAZW -->
+    <div id="conflict-modal" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <h3>⚠️ Konflikt nazwy pliku</h3>
+        <p id="conflict-desc" class="hint"></p>
+        <div class="conflict-paths">
+          <div><strong>Nowy plik:</strong> <span id="conflict-src"></span></div>
+          <div><strong>Istniejący plik docelowy:</strong> <span id="conflict-dst"></span></div>
+        </div>
+        <div class="checkbox-row">
+          <label><input id="conflict-apply-all" type="checkbox" /> Zastosuj tę decyzję do wszystkich pozostałych konfliktów (<span id="conflict-remaining">0</span>)</label>
+        </div>
+        <div class="modal-actions">
+          <button id="btn-conflict-rename" class="btn-primary">Zmień nazwę nowego pliku</button>
+          <button id="btn-conflict-overwrite" class="btn-warn">Zastąp stary plik nowym</button>
+          <button id="btn-conflict-skip" class="btn-secondary">Nie importuj nowego pliku</button>
+          <button id="btn-conflict-cancel" class="btn-danger">Anuluj import</button>
+        </div>
+      </div>
+    </div>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

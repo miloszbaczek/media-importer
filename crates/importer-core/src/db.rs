@@ -21,15 +21,37 @@ pub struct Device {
     pub author_name: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum MediaMode {
+    #[default]
+    #[serde(alias = "BothSameRule")]
+    AllSameRule,
+    #[serde(alias = "BothSeparateRules")]
+    SeparateRules,
+    ImagesOnly,
+    RawOnly,
+    VideosOnly,
+    ImagesAndRawOnly,
+    ImagesAndVideosOnly,
+    RawAndVideosOnly,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct AppSettings {
     pub dest_root: String,
+    pub raw_dest_root: String,
+    pub video_dest_root: String,
     pub folder_template: String,
+    pub raw_folder_template: String,
+    pub video_folder_template: String,
+    pub media_mode: MediaMode,
     pub filename_template: String,
     pub unknown_date_folder: String,
     pub write_missing_author: bool,
     pub date_fallback_mtime: bool,
     pub move_local_files: bool,
+    pub dedup_global_history: bool,
     pub exiftool_path: Option<String>,
 }
 
@@ -37,12 +59,18 @@ impl Default for AppSettings {
     fn default() -> Self {
         Self {
             dest_root: String::new(),
+            raw_dest_root: String::new(),
+            video_dest_root: String::new(),
             folder_template: "{YYYY}/{MM}/{DD}".to_string(),
+            raw_folder_template: "{YYYY}/{MM}/{DD}".to_string(),
+            video_folder_template: "{YYYY}/{MM}/{DD}".to_string(),
+            media_mode: MediaMode::AllSameRule,
             filename_template: String::new(),
             unknown_date_folder: "_Nieznana_Data".to_string(),
             write_missing_author: true,
             date_fallback_mtime: true,
             move_local_files: false,
+            dedup_global_history: false,
             exiftool_path: None,
         }
     }
@@ -95,6 +123,7 @@ impl Database {
             CREATE TABLE IF NOT EXISTS import_history (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 blake3_hash TEXT NOT NULL UNIQUE,
+                dest_hash TEXT NOT NULL DEFAULT '',
                 source_path TEXT NOT NULL,
                 dest_path TEXT NOT NULL,
                 imported_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -105,6 +134,11 @@ impl Database {
             );
             "#,
         )?;
+        // Migrate existing databases that lack `dest_hash`
+        let _ = self.conn.execute(
+            "ALTER TABLE import_history ADD COLUMN dest_hash TEXT NOT NULL DEFAULT ''",
+            [],
+        );
         Ok(())
     }
 
@@ -284,17 +318,45 @@ impl Database {
         Ok(dest)
     }
 
-    pub fn record_import(&self, blake3_hash: &str, source_path: &str, dest_path: &str) -> Result<()> {
+    pub fn record_import(
+        &self,
+        blake3_hash: &str,
+        dest_hash: &str,
+        source_path: &str,
+        dest_path: &str,
+    ) -> Result<()> {
         self.conn.execute(
-            "INSERT INTO import_history (blake3_hash, source_path, dest_path, imported_at)
-             VALUES (?1, ?2, ?3, datetime('now'))
+            "INSERT INTO import_history (blake3_hash, dest_hash, source_path, dest_path, imported_at)
+             VALUES (?1, ?2, ?3, ?4, datetime('now'))
              ON CONFLICT(blake3_hash) DO UPDATE SET
+               dest_hash = excluded.dest_hash,
                source_path = excluded.source_path,
                dest_path = excluded.dest_path,
                imported_at = datetime('now')",
-            params![blake3_hash, source_path, dest_path],
+            params![blake3_hash, dest_hash, source_path, dest_path],
         )?;
         Ok(())
+    }
+
+    pub fn matches_dest_record(
+        &self,
+        source_hash: &str,
+        dest_path: &str,
+        disk_hash: &str,
+    ) -> Result<bool> {
+        let found: Option<i64> = self
+            .conn
+            .query_row(
+                "SELECT 1 FROM import_history
+                 WHERE blake3_hash = ?1
+                   AND dest_path = ?2
+                   AND (dest_hash = ?3 OR dest_hash = '')
+                 LIMIT 1",
+                params![source_hash, dest_path, disk_hash],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok(found.is_some())
     }
 
     pub fn remove_import_hash(&self, blake3_hash: &str) -> Result<()> {

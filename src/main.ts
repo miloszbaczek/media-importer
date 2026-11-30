@@ -18,14 +18,30 @@ interface Device {
   author_name: string | null;
 }
 
+type MediaMode =
+  | "AllSameRule"
+  | "SeparateRules"
+  | "ImagesOnly"
+  | "RawOnly"
+  | "VideosOnly"
+  | "ImagesAndRawOnly"
+  | "ImagesAndVideosOnly"
+  | "RawAndVideosOnly";
+
 interface AppSettings {
   dest_root: string;
+  raw_dest_root: string;
+  video_dest_root: string;
   folder_template: string;
+  raw_folder_template: string;
+  video_folder_template: string;
+  media_mode: MediaMode;
   filename_template: string;
   unknown_date_folder: string;
   write_missing_author: boolean;
   date_fallback_mtime: boolean;
   move_local_files: boolean;
+  dedup_global_history: boolean;
   exiftool_path: string | null;
 }
 
@@ -35,10 +51,14 @@ interface MtpDeviceInfo {
   manufacturer: string;
 }
 
+type ConflictResolution = "Rename" | "Overwrite" | "Skip";
+
 interface ImportPlanItem {
   source_display: string;
   target_path: string;
   is_duplicate: boolean;
+  has_name_conflict: boolean;
+  conflict_resolution: ConflictResolution | null;
   detected_make: string | null;
   detected_model: string | null;
   detected_serial: string | null;
@@ -51,6 +71,10 @@ interface ImportPlanSummary {
   total_scanned: number;
   to_import: number;
   duplicates: number;
+  conflicts_count: number;
+  image_count: number;
+  raw_count: number;
+  video_count: number;
   missing_author_count: number;
   unknown_date_count: number;
   exiftool_available: boolean;
@@ -72,6 +96,7 @@ interface ProgressEvent {
 }
 
 let currentPlan: ImportPlanSummary | null = null;
+let planDirty = false;
 let cachedAuthors: Author[] = [];
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -96,8 +121,110 @@ $<HTMLSelectElement>("source-kind").addEventListener("change", () => {
 document.querySelectorAll<HTMLButtonElement>(".preset-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
     $<HTMLInputElement>("folder-template").value = btn.dataset.tpl || "{YYYY}/{MM}/{DD}";
+    markPlanDirty();
   });
 });
+
+document.querySelectorAll<HTMLButtonElement>(".raw-preset-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    $<HTMLInputElement>("raw-folder-template").value = btn.dataset.tpl || "{YYYY}/{MM}/{DD}";
+    markPlanDirty();
+  });
+});
+
+document.querySelectorAll<HTMLButtonElement>(".video-preset-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    $<HTMLInputElement>("video-folder-template").value = btn.dataset.tpl || "{YYYY}/{MM}/{DD}";
+    markPlanDirty();
+  });
+});
+
+// Subtabs inside Dry Run summary
+document.querySelectorAll<HTMLButtonElement>(".subtab").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".subtab").forEach((b) => b.classList.remove("active"));
+    document.querySelectorAll(".subtab-panel").forEach((p) => p.classList.remove("active"));
+    btn.classList.add("active");
+    $(`subtab-${btn.dataset.subtab}`).classList.add("active");
+  });
+});
+
+function syncMediaModeOptions(hasImages: boolean, hasRaw: boolean, hasVideos: boolean) {
+  const sel = $<HTMLSelectElement>("media-mode");
+  const prev = (sel.value as MediaMode) || "AllSameRule";
+  const typesCount = [hasImages, hasRaw, hasVideos].filter(Boolean).length;
+
+  const options: { value: MediaMode; label: string }[] = [];
+  if (typesCount === 0) {
+    options.push(
+      { value: "AllSameRule", label: "Wspólna reguła katalogów" },
+      { value: "SeparateRules", label: "Osobne reguły dla zdjęć, RAW i filmów" },
+    );
+  } else if (typesCount === 1) {
+    const onlyLabel = hasImages
+      ? "Tylko zdjęcia — wspólna reguła katalogów"
+      : hasRaw
+        ? "Tylko RAW — wspólna reguła katalogów"
+        : "Tylko filmy — wspólna reguła katalogów";
+    options.push({ value: "AllSameRule", label: onlyLabel });
+  } else {
+    options.push({ value: "AllSameRule", label: "Wszystkie wykryte — wspólna reguła katalogów" });
+    options.push({ value: "SeparateRules", label: "Wszystkie wykryte — osobne reguły katalogów" });
+    if (hasImages) options.push({ value: "ImagesOnly", label: "Tylko zdjęcia" });
+    if (hasRaw) options.push({ value: "RawOnly", label: "Tylko RAW" });
+    if (hasVideos) options.push({ value: "VideosOnly", label: "Tylko filmy" });
+    if (hasImages && hasRaw && hasVideos) {
+      options.push({ value: "ImagesAndRawOnly", label: "Zdjęcia i RAW (pomiń filmy)" });
+      options.push({ value: "ImagesAndVideosOnly", label: "Zdjęcia i filmy (pomiń RAW)" });
+      options.push({ value: "RawAndVideosOnly", label: "RAW i filmy (pomiń zdjęcia)" });
+    }
+  }
+
+  sel.innerHTML = "";
+  for (const o of options) {
+    const opt = document.createElement("option");
+    opt.value = o.value;
+    opt.textContent = o.label;
+    sel.appendChild(opt);
+  }
+  sel.value = options.some((o) => o.value === prev) ? prev : options[0].value;
+}
+
+function updateMediaSubgroupsVisibility() {
+  const mode = $<HTMLSelectElement>("media-mode").value as MediaMode;
+  const hasRaw = currentPlan ? currentPlan.raw_count > 0 : true;
+  const hasVideos = currentPlan ? currentPlan.video_count > 0 : true;
+
+  const showRaw = (mode === "SeparateRules" && hasRaw) || mode === "RawOnly";
+  const showVideo = (mode === "SeparateRules" && hasVideos) || mode === "VideosOnly";
+
+  $("raw-root-group").classList.toggle("hidden", !showRaw);
+  $("raw-template-group").classList.toggle("hidden", mode !== "SeparateRules" || !hasRaw);
+  $("video-root-group").classList.toggle("hidden", !showVideo);
+  $("video-template-group").classList.toggle("hidden", mode !== "SeparateRules" || !hasVideos);
+}
+
+function markPlanDirty() {
+  if (currentPlan) {
+    planDirty = true;
+  }
+}
+
+$<HTMLSelectElement>("media-mode").addEventListener("change", () => {
+  updateMediaSubgroupsVisibility();
+  markPlanDirty();
+});
+
+for (const id of [
+  "dest-root",
+  "raw-dest-root",
+  "video-dest-root",
+  "folder-template",
+  "raw-folder-template",
+  "video-folder-template",
+]) {
+  $<HTMLInputElement>(id).addEventListener("input", markPlanDirty);
+}
 
 async function refreshEnvironment() {
   const env = await invoke<{
@@ -152,24 +279,45 @@ function renderMtpSelect(list: MtpDeviceInfo[]) {
 async function loadSettingsIntoUi() {
   const s = await invoke<AppSettings>("get_settings");
   $<HTMLInputElement>("dest-root").value = s.dest_root;
+  $<HTMLInputElement>("raw-dest-root").value = s.raw_dest_root || "";
+  $<HTMLInputElement>("video-dest-root").value = s.video_dest_root || "";
   $<HTMLInputElement>("folder-template").value = s.folder_template || "{YYYY}/{MM}/{DD}";
+  $<HTMLInputElement>("raw-folder-template").value = s.raw_folder_template || "{YYYY}/{MM}/{DD}";
+  $<HTMLInputElement>("video-folder-template").value = s.video_folder_template || "{YYYY}/{MM}/{DD}";
+  syncMediaModeOptions(false, false, false);
+  if (s.media_mode) {
+    const sel = $<HTMLSelectElement>("media-mode");
+    if (Array.from(sel.options).some((o) => o.value === s.media_mode)) {
+      sel.value = s.media_mode;
+    }
+  }
+  updateMediaSubgroupsVisibility();
   $<HTMLInputElement>("filename-template").value = s.filename_template || "";
   $<HTMLInputElement>("unknown-date-folder").value = s.unknown_date_folder || "_Nieznana_Data";
   $<HTMLInputElement>("opt-write-author").checked = s.write_missing_author;
   $<HTMLInputElement>("opt-fallback-mtime").checked = s.date_fallback_mtime;
   $<HTMLInputElement>("opt-move-local").checked = s.move_local_files;
+  $<HTMLInputElement>("opt-dedup-global").checked = s.dedup_global_history;
   $<HTMLInputElement>("exiftool-path").value = s.exiftool_path || "";
 }
 
 async function saveSettingsFromUi() {
   const settings: AppSettings = {
     dest_root: $<HTMLInputElement>("dest-root").value.trim(),
+    raw_dest_root: $<HTMLInputElement>("raw-dest-root").value.trim(),
+    video_dest_root: $<HTMLInputElement>("video-dest-root").value.trim(),
     folder_template: $<HTMLInputElement>("folder-template").value.trim() || "{YYYY}/{MM}/{DD}",
+    raw_folder_template:
+      $<HTMLInputElement>("raw-folder-template").value.trim() || "{YYYY}/{MM}/{DD}",
+    video_folder_template:
+      $<HTMLInputElement>("video-folder-template").value.trim() || "{YYYY}/{MM}/{DD}",
+    media_mode: ($<HTMLSelectElement>("media-mode").value as MediaMode) || "AllSameRule",
     filename_template: $<HTMLInputElement>("filename-template").value.trim(),
     unknown_date_folder: $<HTMLInputElement>("unknown-date-folder").value.trim() || "_Nieznana_Data",
     write_missing_author: $<HTMLInputElement>("opt-write-author").checked,
     date_fallback_mtime: $<HTMLInputElement>("opt-fallback-mtime").checked,
     move_local_files: $<HTMLInputElement>("opt-move-local").checked,
+    dedup_global_history: $<HTMLInputElement>("opt-dedup-global").checked,
     exiftool_path: $<HTMLInputElement>("exiftool-path").value.trim() || null,
   };
   await invoke("save_settings", { settings });
@@ -246,6 +394,23 @@ $("btn-browse-dest").addEventListener("click", async () => {
   const selected = await open({ directory: true, multiple: false });
   if (typeof selected === "string") {
     $<HTMLInputElement>("dest-root").value = selected;
+    markPlanDirty();
+  }
+});
+
+$("btn-browse-raw-dest").addEventListener("click", async () => {
+  const selected = await open({ directory: true, multiple: false });
+  if (typeof selected === "string") {
+    $<HTMLInputElement>("raw-dest-root").value = selected;
+    markPlanDirty();
+  }
+});
+
+$("btn-browse-video-dest").addEventListener("click", async () => {
+  const selected = await open({ directory: true, multiple: false });
+  if (typeof selected === "string") {
+    $<HTMLInputElement>("video-dest-root").value = selected;
+    markPlanDirty();
   }
 });
 
@@ -350,6 +515,7 @@ async function runDryRunPlan() {
       manualAuthorOverride: manualAuthor,
     });
     currentPlan = plan;
+    planDirty = false;
     renderPlan(plan);
   } catch (err) {
     alert(`Błąd planowania: ${err}`);
@@ -361,10 +527,70 @@ async function runDryRunPlan() {
 
 $("btn-plan").addEventListener("click", runDryRunPlan);
 
+function askConflictChoice(
+  item: ImportPlanItem,
+  remainingCount: number,
+): Promise<{ choice: ConflictResolution | null; applyAll: boolean }> {
+  return new Promise((resolve) => {
+    const modal = $("conflict-modal");
+    $("conflict-desc").textContent =
+      "W folderze docelowym istnieje już inny plik (o innej zawartości) pod tą samą nazwą.";
+    $("conflict-src").textContent = item.source_display;
+    $("conflict-dst").textContent = item.target_path;
+    $("conflict-remaining").textContent = String(remainingCount);
+    $<HTMLInputElement>("conflict-apply-all").checked = false;
+    modal.classList.remove("hidden");
+
+    const finish = (choice: ConflictResolution | null) => {
+      const applyAll = $<HTMLInputElement>("conflict-apply-all").checked;
+      modal.classList.add("hidden");
+      resolve({ choice, applyAll });
+    };
+
+    $("btn-conflict-rename").onclick = () => finish("Rename");
+    $("btn-conflict-overwrite").onclick = () => finish("Overwrite");
+    $("btn-conflict-skip").onclick = () => finish("Skip");
+    $("btn-conflict-cancel").onclick = () => finish(null);
+  });
+}
+
+async function resolvePlanConflicts(plan: ImportPlanSummary): Promise<boolean> {
+  const conflicts = plan.items.filter((i) => !i.is_duplicate && i.has_name_conflict);
+  for (let idx = 0; idx < conflicts.length; idx++) {
+    const item = conflicts[idx];
+    if (item.conflict_resolution) continue;
+
+    const remaining = conflicts.length - idx;
+    const { choice, applyAll } = await askConflictChoice(item, remaining);
+    if (!choice) {
+      return false;
+    }
+    if (applyAll) {
+      for (let j = idx; j < conflicts.length; j++) {
+        conflicts[j].conflict_resolution = choice;
+      }
+      break;
+    } else {
+      item.conflict_resolution = choice;
+    }
+  }
+  return true;
+}
+
 $("btn-execute").addEventListener("click", async () => {
   if (!currentPlan) return;
   try {
     $<HTMLButtonElement>("btn-execute").disabled = true;
+    if (planDirty) {
+      await runDryRunPlan();
+      if (!currentPlan || currentPlan.to_import === 0) return;
+      $<HTMLButtonElement>("btn-execute").disabled = true;
+    }
+    const confirmed = await resolvePlanConflicts(currentPlan);
+    if (!confirmed) {
+      $<HTMLButtonElement>("btn-execute").disabled = false;
+      return;
+    }
     $<HTMLButtonElement>("btn-execute").textContent = "Importowanie...";
     showProgress("Rozpoczynanie importu...", 0, currentPlan.to_import, "");
     const report = await invoke<ImportExecutionReport>("run_import", { plan: currentPlan });
@@ -496,15 +722,108 @@ function renderDetectedDevices(plan: ImportPlanSummary) {
   }
 }
 
+interface TreeNode {
+  name: string;
+  directFiles: number;
+  children: Map<string, TreeNode>;
+}
+
+let lastUniqueTargetFolders: string[] = [];
+
+function renderFolderTree(plan: ImportPlanSummary) {
+  const container = $("folder-tree");
+  container.innerHTML = "";
+  const root: TreeNode = { name: "", directFiles: 0, children: new Map() };
+  const uniqueDirs = new Set<string>();
+
+  for (const item of plan.items) {
+    if (item.is_duplicate) continue;
+    const norm = item.target_path.replace(/\\/g, "/");
+    const lastSlash = norm.lastIndexOf("/");
+    const dirPath = lastSlash >= 0 ? norm.slice(0, lastSlash) : ".";
+    uniqueDirs.add(item.target_path.slice(0, Math.max(0, item.target_path.lastIndexOf("\\") >= 0 ? item.target_path.lastIndexOf("\\") : item.target_path.lastIndexOf("/"))));
+
+    const segments = dirPath.split("/").filter(Boolean);
+    let cursor = root;
+    for (const seg of segments) {
+      let child = cursor.children.get(seg);
+      if (!child) {
+        child = { name: seg, directFiles: 0, children: new Map() };
+        cursor.children.set(seg, child);
+      }
+      cursor = child;
+    }
+    cursor.directFiles += 1;
+  }
+
+  lastUniqueTargetFolders = Array.from(uniqueDirs).filter(Boolean).sort();
+
+  if (root.children.size === 0) {
+    container.innerHTML = '<span class="hint">Brak nowych plików do zaimportowania.</span>';
+    return;
+  }
+
+  function buildUl(node: TreeNode, isRoot: boolean): HTMLUListElement {
+    const ul = document.createElement("ul");
+    ul.className = isRoot ? "tree-list tree-root" : "tree-list";
+    const sorted = Array.from(node.children.values()).sort((a, b) =>
+      a.name.localeCompare(b.name, "pl"),
+    );
+    for (const child of sorted) {
+      const li = document.createElement("li");
+      li.className = "tree-node";
+      const countBadge =
+        child.directFiles > 0
+          ? ` <span class="tree-count">(${child.directFiles} nowych plików)</span>`
+          : "";
+      li.innerHTML = `📁 <strong>${escapeHtml(child.name)}</strong>${countBadge}`;
+      if (child.children.size > 0) {
+        li.appendChild(buildUl(child, false));
+      }
+      ul.appendChild(li);
+    }
+    return ul;
+  }
+
+  container.appendChild(buildUl(root, true));
+}
+
+$("btn-copy-folders").addEventListener("click", async () => {
+  if (lastUniqueTargetFolders.length === 0) return;
+  try {
+    await navigator.clipboard.writeText(lastUniqueTargetFolders.join("\n"));
+    $("btn-copy-folders").textContent = "Skopiowano!";
+    setTimeout(() => {
+      $("btn-copy-folders").textContent = "Kopiuj listę folderów";
+    }, 1500);
+  } catch (err) {
+    alert(`Nie udało się skopiować do schowka: ${err}`);
+  }
+});
+
 function renderPlan(plan: ImportPlanSummary) {
   $("plan-summary").classList.remove("hidden");
   $("sum-total").textContent = String(plan.total_scanned);
+  $("sum-images").textContent = String(plan.image_count);
+  $("sum-raw").textContent = String(plan.raw_count);
+  $("sum-videos").textContent = String(plan.video_count);
   $("sum-import").textContent = String(plan.to_import);
   $("sum-dups").textContent = String(plan.duplicates);
+  $("sum-conflicts").textContent = String(plan.conflicts_count);
   $("sum-nodate").textContent = String(plan.unknown_date_count);
   $("sum-noauthor").textContent = String(plan.missing_author_count);
 
+  const hasImages = plan.image_count > 0;
+  const hasRaw = plan.raw_count > 0;
+  const hasVideos = plan.video_count > 0;
+  const typesCount = [hasImages, hasRaw, hasVideos].filter(Boolean).length;
+
+  syncMediaModeOptions(hasImages, hasRaw, hasVideos);
+  updateMediaSubgroupsVisibility();
+  $("media-mode-warn").classList.toggle("hidden", typesCount < 2);
+
   renderDetectedDevices(plan);
+  renderFolderTree(plan);
 
   const tbody = $("plan-tbody");
   tbody.innerHTML = "";
@@ -514,7 +833,11 @@ function renderPlan(plan: ImportPlanSummary) {
     const author = item.resolved_author
       ? `${escapeHtml(item.resolved_author)}${item.will_write_author ? " (+EXIF)" : ""}`
       : "—";
-    const status = item.is_duplicate ? "Duplikat (pominięty)" : "Do importu";
+    const status = item.is_duplicate
+      ? "Duplikat (pominięty)"
+      : item.has_name_conflict
+        ? "Konflikt nazwy (inny plik)"
+        : "Do importu";
     tr.innerHTML = `
       <td>${escapeHtml(item.source_display)}</td>
       <td>${escapeHtml(item.timestamp_display || "Brak")}</td>
