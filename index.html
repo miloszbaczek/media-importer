@@ -180,12 +180,12 @@
                 <table>
                   <thead>
                     <tr>
-                      <th>Plik źródłowy</th>
-                      <th>Data</th>
-                      <th>Urządzenie</th>
-                      <th>Autor (EXIF / Baza)</th>
-                      <th>Ścieżka docelowa</th>
-                      <th>Status</th>
+                      <th class="sortable" data-sort="source">Plik źródłowy <span class="sort-ind"></span></th>
+                      <th class="sortable" data-sort="date">Data <span class="sort-ind"></span></th>
+                      <th class="sortable" data-sort="device">Urządzenie <span class="sort-ind"></span></th>
+                      <th class="sortable" data-sort="author">Autor (EXIF / Baza) <span class="sort-ind"></span></th>
+                      <th class="sortable" data-sort="target">Ścieżka docelowa <span class="sort-ind"></span></th>
+                      <th class="sortable" data-sort="status">Status <span class="sort-ind"></span></th>
                     </tr>
                   </thead>
                   <tbody id="plan-tbody"></tbody>
@@ -296,9 +296,19 @@
       <div class="modal-card">
         <h3>⚠️ Konflikt nazwy pliku</h3>
         <p id="conflict-desc" class="hint"></p>
-        <div class="conflict-paths">
-          <div><strong>Nowy plik:</strong> <span id="conflict-src"></span></div>
-          <div><strong>Istniejący plik docelowy:</strong> <span id="conflict-dst"></span></div>
+        <div class="conflict-compare">
+          <div class="conflict-side">
+            <div class="conflict-side-title">Nowy plik (importowany)</div>
+            <div id="conflict-src-thumb" class="conflict-thumb">Ładowanie...</div>
+            <div id="conflict-src-meta" class="hint"></div>
+            <div id="conflict-src" class="conflict-path"></div>
+          </div>
+          <div class="conflict-side">
+            <div class="conflict-side-title">Istniejący plik docelowy</div>
+            <div id="conflict-dst-thumb" class="conflict-thumb">Ładowanie...</div>
+            <div id="conflict-dst-meta" class="hint"></div>
+            <div id="conflict-dst" class="conflict-path"></div>
+          </div>
         </div>
         <div class="checkbox-row">
           <label><input id="conflict-apply-all" type="checkbox" /> Zastosuj tę decyzję do wszystkich pozostałych konfliktów (<span id="conflict-remaining">0</span>)</label>

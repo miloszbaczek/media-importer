@@ -365,3 +365,59 @@ th { color: var(--muted); position: sticky; top: 0; background: var(--surface); 
   background: var(--warn);
   color: #1f1400;
 }
+
+th.sortable {
+  cursor: pointer;
+  user-select: none;
+}
+th.sortable:hover {
+  color: var(--text);
+}
+.sort-ind {
+  font-size: 10px;
+  margin-left: 4px;
+  color: var(--primary);
+}
+
+.conflict-compare {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 10px 0 14px;
+}
+.conflict-side {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.conflict-side-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+.conflict-thumb {
+  height: 180px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+}
+.conflict-thumb img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.conflict-path {
+  font-size: 11px;
+  color: var(--muted);
+  word-break: break-all;
+}

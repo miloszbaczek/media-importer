@@ -103,6 +103,62 @@ fn clear_import_history(state: State<'_, AppState>) -> Result<usize, String> {
 }
 
 #[tauri::command]
+fn read_file_preview(path: String) -> Result<serde_json::Value, String> {
+    let p = std::path::Path::new(&path);
+    let size_bytes = std::fs::metadata(p).map(|m| m.len()).unwrap_or(0);
+    let ext = p
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+
+    let mime = match ext.as_str() {
+        "jpg" | "jpeg" | "jpe" | "jfif" => Some("image/jpeg"),
+        "png" | "apng" => Some("image/png"),
+        "webp" => Some("image/webp"),
+        "gif" => Some("image/gif"),
+        "bmp" => Some("image/bmp"),
+        "avif" => Some("image/avif"),
+        _ => None,
+    };
+
+    let data_url = if let Some(m) = mime {
+        // Limit inline preview to 25 MB to keep modal snappy
+        if size_bytes <= 25 * 1024 * 1024 {
+            std::fs::read(p)
+                .ok()
+                .map(|bytes| format!("data:{m};base64,{}", encode_base64(&bytes)))
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
+    Ok(serde_json::json!({
+        "data_url": data_url,
+        "size_bytes": size_bytes,
+        "ext": ext,
+    }))
+}
+
+fn encode_base64(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    for chunk in input.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((n >> 18) & 63) as usize] as char);
+        out.push(TABLE[((n >> 12) & 63) as usize] as char);
+        out.push(if chunk.len() > 1 { TABLE[((n >> 6) & 63) as usize] as char } else { '=' });
+        out.push(if chunk.len() > 2 { TABLE[(n & 63) as usize] as char } else { '=' });
+    }
+    out
+}
+
+#[tauri::command]
 async fn plan_import(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -167,6 +223,7 @@ pub fn run() {
             upsert_device,
             delete_device,
             clear_import_history,
+            read_file_preview,
             plan_import,
             run_import,
         ])

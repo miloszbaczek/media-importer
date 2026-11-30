@@ -55,6 +55,7 @@ type ConflictResolution = "Rename" | "Overwrite" | "Skip";
 
 interface ImportPlanItem {
   source_display: string;
+  local_path: string | null;
   target_path: string;
   is_duplicate: boolean;
   has_name_conflict: boolean;
@@ -98,6 +99,9 @@ interface ProgressEvent {
 let currentPlan: ImportPlanSummary | null = null;
 let planDirty = false;
 let cachedAuthors: Author[] = [];
+type SortKey = "source" | "date" | "device" | "author" | "target" | "status";
+let sortKey: SortKey | null = null;
+let sortAsc = true;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 // Tabs
@@ -285,12 +289,7 @@ async function loadSettingsIntoUi() {
   $<HTMLInputElement>("raw-folder-template").value = s.raw_folder_template || "{YYYY}/{MM}/{DD}";
   $<HTMLInputElement>("video-folder-template").value = s.video_folder_template || "{YYYY}/{MM}/{DD}";
   syncMediaModeOptions(false, false, false);
-  if (s.media_mode) {
-    const sel = $<HTMLSelectElement>("media-mode");
-    if (Array.from(sel.options).some((o) => o.value === s.media_mode)) {
-      sel.value = s.media_mode;
-    }
-  }
+  $<HTMLSelectElement>("media-mode").value = "AllSameRule";
   updateMediaSubgroupsVisibility();
   $<HTMLInputElement>("filename-template").value = s.filename_template || "";
   $<HTMLInputElement>("unknown-date-folder").value = s.unknown_date_folder || "_Nieznana_Data";
@@ -527,6 +526,33 @@ async function runDryRunPlan() {
 
 $("btn-plan").addEventListener("click", runDryRunPlan);
 
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+async function loadConflictThumb(path: string, thumbId: string, metaId: string) {
+  const thumbEl = $(thumbId);
+  const metaEl = $(metaId);
+  thumbEl.textContent = "Ładowanie miniaturki...";
+  metaEl.textContent = "";
+  try {
+    const res = await invoke<{ data_url: string | null; size_bytes: number; ext: string }>(
+      "read_file_preview",
+      { path },
+    );
+    metaEl.textContent = `Rozmiar: ${formatBytes(res.size_bytes)} • Typ: ${res.ext.toUpperCase() || "?"}`;
+    if (res.data_url) {
+      thumbEl.innerHTML = `<img src="${res.data_url}" alt="Podgląd" />`;
+    } else {
+      thumbEl.textContent = `Brak podglądu dla .${res.ext || "plik"}`;
+    }
+  } catch {
+    thumbEl.textContent = "Nie udało się wczytać podglądu";
+  }
+}
+
 function askConflictChoice(
   item: ImportPlanItem,
   remainingCount: number,
@@ -540,6 +566,13 @@ function askConflictChoice(
     $("conflict-remaining").textContent = String(remainingCount);
     $<HTMLInputElement>("conflict-apply-all").checked = false;
     modal.classList.remove("hidden");
+
+    void loadConflictThumb(
+      item.local_path || item.source_display,
+      "conflict-src-thumb",
+      "conflict-src-meta",
+    );
+    void loadConflictThumb(item.target_path, "conflict-dst-thumb", "conflict-dst-meta");
 
     const finish = (choice: ConflictResolution | null) => {
       const applyAll = $<HTMLInputElement>("conflict-apply-all").checked;
@@ -824,10 +857,52 @@ function renderPlan(plan: ImportPlanSummary) {
 
   renderDetectedDevices(plan);
   renderFolderTree(plan);
+  renderPlanTable(plan);
+  $<HTMLButtonElement>("btn-execute").disabled = plan.to_import === 0;
+}
+
+function getItemSortValue(item: ImportPlanItem, key: SortKey): string {
+  switch (key) {
+    case "source":
+      return item.source_display;
+    case "date":
+      return item.timestamp_display || "";
+    case "device":
+      return [item.detected_make, item.detected_model].filter(Boolean).join(" ");
+    case "author":
+      return item.resolved_author || "";
+    case "target":
+      return item.target_path;
+    case "status":
+      return item.is_duplicate
+        ? "Duplikat (pominięty)"
+        : item.has_name_conflict
+          ? "Konflikt nazwy (inny plik)"
+          : "Do importu";
+  }
+}
+
+function renderPlanTable(plan: ImportPlanSummary) {
+  const items = [...plan.items];
+  if (sortKey) {
+    const k = sortKey;
+    items.sort((a, b) => {
+      const va = getItemSortValue(a, k);
+      const vb = getItemSortValue(b, k);
+      const cmp = va.localeCompare(vb, "pl", { numeric: true, sensitivity: "base" });
+      return sortAsc ? cmp : -cmp;
+    });
+  }
+
+  document.querySelectorAll<HTMLElement>("th.sortable").forEach((th) => {
+    const ind = th.querySelector(".sort-ind");
+    if (!ind) return;
+    ind.textContent = th.dataset.sort === sortKey ? (sortAsc ? "▲" : "▼") : "";
+  });
 
   const tbody = $("plan-tbody");
   tbody.innerHTML = "";
-  for (const item of plan.items.slice(0, 500)) {
+  for (const item of items.slice(0, 500)) {
     const tr = document.createElement("tr");
     const dev = [item.detected_make, item.detected_model].filter(Boolean).join(" ") || "—";
     const author = item.resolved_author
@@ -848,8 +923,22 @@ function renderPlan(plan: ImportPlanSummary) {
     `;
     tbody.appendChild(tr);
   }
-  $<HTMLButtonElement>("btn-execute").disabled = plan.to_import === 0;
 }
+
+document.querySelectorAll<HTMLElement>("th.sortable").forEach((th) => {
+  th.addEventListener("click", () => {
+    const key = th.dataset.sort as SortKey;
+    if (sortKey === key) {
+      sortAsc = !sortAsc;
+    } else {
+      sortKey = key;
+      sortAsc = true;
+    }
+    if (currentPlan) {
+      renderPlanTable(currentPlan);
+    }
+  });
+});
 
 function escapeHtml(str: string): string {
   return str
