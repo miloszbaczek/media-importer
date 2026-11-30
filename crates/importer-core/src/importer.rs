@@ -7,6 +7,8 @@ use crate::tokens::{resolve_filename_template, resolve_folder_template, unique_t
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use walkdir::WalkDir;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ConflictResolution {
@@ -253,15 +255,25 @@ where
 
         let meta = read_metadata_hybrid(local_path, exiftool.as_ref());
         let hash = compute_blake3(local_path)?;
+        let pixel_hash = compute_jpeg_scan_blake3(local_path).unwrap_or_default();
         let existing_dup = if settings.dedup_global_history {
-            match db.has_hash(&hash)? {
+            let by_hash = match db.has_hash(&hash)? {
                 Some(p) if Path::new(&p).exists() => Some(p),
                 Some(_) => {
-                    // Stale record: file was deleted from disk, allow re-import
                     let _ = db.remove_import_hash(&hash);
                     None
                 }
                 None => None,
+            };
+            if by_hash.is_some() {
+                by_hash
+            } else if !pixel_hash.is_empty() {
+                match db.has_pixel_hash(&pixel_hash)? {
+                    Some(p) if Path::new(&p).exists() => Some(p),
+                    _ => None,
+                }
+            } else {
+                None
             }
         } else {
             None
@@ -545,9 +557,11 @@ where
         }
 
         let dest_hash = compute_blake3(&final_target).unwrap_or_else(|_| item.blake3_hash.clone());
+        let pixel_hash = compute_jpeg_scan_blake3(&final_target).unwrap_or_default();
         if let Err(e) = db.record_import(
             &item.blake3_hash,
             &dest_hash,
+            &pixel_hash,
             &item.source_display,
             &final_target.to_string_lossy(),
         ) {
@@ -561,6 +575,98 @@ where
         imported,
         skipped_duplicates,
         authors_written,
+        errors,
+    })
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ArchiveIndexReport {
+    pub scanned: usize,
+    pub newly_indexed: usize,
+    pub already_indexed: usize,
+    pub cancelled: bool,
+    pub errors: Vec<String>,
+}
+
+/// Scans an existing media archive (e.g. on a NAS) and indexes file hashes into `import_history`.
+/// Skips files whose destination path is already indexed, making it safe to cancel and resume.
+pub fn index_existing_archive_with_progress<F>(
+    db: &Database,
+    archive_root: &Path,
+    cancel_flag: &AtomicBool,
+    mut on_progress: F,
+) -> Result<ArchiveIndexReport>
+where
+    F: FnMut(ProgressEvent),
+{
+    anyhow::ensure!(
+        archive_root.is_dir(),
+        "Wskazana ścieżka archiwum nie istnieje lub nie jest folderem"
+    );
+
+    let files: Vec<PathBuf> = WalkDir::new(archive_root)
+        .follow_links(false)
+        .into_iter()
+        .flatten()
+        .filter(|e| e.file_type().is_file())
+        .map(|e| e.into_path())
+        .filter(|p| {
+            p.extension()
+                .and_then(|e| e.to_str())
+                .and_then(classify_extension)
+                .is_some()
+        })
+        .collect();
+
+    let total = files.len();
+    let mut scanned = 0usize;
+    let mut newly_indexed = 0usize;
+    let mut already_indexed = 0usize;
+    let mut cancelled = false;
+    let mut errors = Vec::new();
+
+    for (idx, path) in files.into_iter().enumerate() {
+        if cancel_flag.load(Ordering::Relaxed) {
+            cancelled = true;
+            break;
+        }
+        scanned += 1;
+        let file_name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("")
+            .to_string();
+        on_progress(ProgressEvent {
+            phase: "indexing".to_string(),
+            current: idx + 1,
+            total,
+            current_file: file_name,
+        });
+
+        let path_str = path.to_string_lossy().to_string();
+        if db.has_dest_path(&path_str).unwrap_or(false) {
+            already_indexed += 1;
+            continue;
+        }
+
+        match compute_blake3(&path) {
+            Ok(hash) => {
+                let pixel_hash = compute_jpeg_scan_blake3(&path).unwrap_or_default();
+                if let Err(e) = db.record_import(&hash, &hash, &pixel_hash, &path_str, &path_str) {
+                    errors.push(format!("{path_str}: {e}"));
+                } else {
+                    newly_indexed += 1;
+                }
+            }
+            Err(e) => errors.push(format!("{path_str}: {e}")),
+        }
+    }
+
+    Ok(ArchiveIndexReport {
+        scanned,
+        newly_indexed,
+        already_indexed,
+        cancelled,
         errors,
     })
 }

@@ -197,6 +197,7 @@ impl Database {
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 blake3_hash TEXT NOT NULL UNIQUE,
                 dest_hash TEXT NOT NULL DEFAULT '',
+                pixel_hash TEXT NOT NULL DEFAULT '',
                 source_path TEXT NOT NULL,
                 dest_path TEXT NOT NULL,
                 imported_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -207,10 +208,20 @@ impl Database {
             );
             "#,
         )?;
-        // Migrate existing databases that lack `dest_hash`
+        // Migrate existing databases that lack `dest_hash` or `pixel_hash`
         let _ = self.conn.execute(
             "ALTER TABLE import_history ADD COLUMN dest_hash TEXT NOT NULL DEFAULT ''",
             [],
+        );
+        let _ = self.conn.execute(
+            "ALTER TABLE import_history ADD COLUMN pixel_hash TEXT NOT NULL DEFAULT ''",
+            [],
+        );
+        let _ = self.conn.execute_batch(
+            r#"
+            CREATE INDEX IF NOT EXISTS idx_import_history_dest_path ON import_history(dest_path);
+            CREATE INDEX IF NOT EXISTS idx_import_history_pixel_hash ON import_history(pixel_hash);
+            "#,
         );
         Ok(())
     }
@@ -391,22 +402,51 @@ impl Database {
         Ok(dest)
     }
 
+    pub fn has_pixel_hash(&self, pixel_hash: &str) -> Result<Option<String>> {
+        if pixel_hash.is_empty() {
+            return Ok(None);
+        }
+        let dest: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT dest_path FROM import_history WHERE pixel_hash = ?1 LIMIT 1",
+                params![pixel_hash],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok(dest)
+    }
+
+    pub fn has_dest_path(&self, dest_path: &str) -> Result<bool> {
+        let found: Option<i64> = self
+            .conn
+            .query_row(
+                "SELECT 1 FROM import_history WHERE dest_path = ?1 LIMIT 1",
+                params![dest_path],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok(found.is_some())
+    }
+
     pub fn record_import(
         &self,
         blake3_hash: &str,
         dest_hash: &str,
+        pixel_hash: &str,
         source_path: &str,
         dest_path: &str,
     ) -> Result<()> {
         self.conn.execute(
-            "INSERT INTO import_history (blake3_hash, dest_hash, source_path, dest_path, imported_at)
-             VALUES (?1, ?2, ?3, ?4, datetime('now'))
+            "INSERT INTO import_history (blake3_hash, dest_hash, pixel_hash, source_path, dest_path, imported_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, datetime('now'))
              ON CONFLICT(blake3_hash) DO UPDATE SET
                dest_hash = excluded.dest_hash,
+               pixel_hash = excluded.pixel_hash,
                source_path = excluded.source_path,
                dest_path = excluded.dest_path,
                imported_at = datetime('now')",
-            params![blake3_hash, dest_hash, source_path, dest_path],
+            params![blake3_hash, dest_hash, pixel_hash, source_path, dest_path],
         )?;
         Ok(())
     }

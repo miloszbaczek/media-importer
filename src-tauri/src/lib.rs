@@ -2,17 +2,20 @@ use importer_core::db::{
     load_db_config, save_db_config, AppSettings, Author, Database, DbConfig, Device,
 };
 use importer_core::importer::{
-    build_import_plan_with_progress, execute_import_plan_with_progress, ImportExecutionReport,
+    build_import_plan_with_progress, execute_import_plan_with_progress,
+    index_existing_archive_with_progress, ArchiveIndexReport, ImportExecutionReport,
     ImportPlanSummary, ImportSourceRequest,
 };
 use importer_core::metadata::find_exiftool;
 use importer_core::sources::list_removable_and_local_drives;
 use importer_core::sources::mtp::{list_mtp_devices, MtpDeviceInfo};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, State};
 
 struct AppState {
     db: Arc<Mutex<Database>>,
+    index_cancel: Arc<AtomicBool>,
 }
 
 #[tauri::command]
@@ -236,6 +239,36 @@ async fn run_import(
     .map_err(|e| e.to_string())?
 }
 
+#[tauri::command]
+async fn start_archive_index(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    root_path: String,
+) -> Result<ArchiveIndexReport, String> {
+    let db_arc = Arc::clone(&state.db);
+    let cancel_arc = Arc::clone(&state.index_cancel);
+    cancel_arc.store(false, Ordering::Relaxed);
+    tokio::task::spawn_blocking(move || {
+        let db = db_arc.lock().map_err(|e| e.to_string())?;
+        index_existing_archive_with_progress(
+            &db,
+            std::path::Path::new(root_path.trim()),
+            &cancel_arc,
+            |ev| {
+                let _ = app.emit("import-progress", &ev);
+            },
+        )
+        .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn cancel_archive_index(state: State<'_, AppState>) {
+    state.index_cancel.store(true, Ordering::Relaxed);
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let db = Database::open_default().expect("Nie można otworzyć bazy SQLite");
@@ -243,6 +276,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState {
             db: Arc::new(Mutex::new(db)),
+            index_cancel: Arc::new(AtomicBool::new(false)),
         })
         .invoke_handler(tauri::generate_handler![
             get_environment_status,
@@ -261,6 +295,8 @@ pub fn run() {
             read_file_preview,
             plan_import,
             run_import,
+            start_archive_index,
+            cancel_archive_index,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

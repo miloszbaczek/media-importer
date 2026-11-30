@@ -279,6 +279,33 @@
           </div>
 
           <div class="card">
+            <h2 data-i18n="secIndexTitle">Indeksowanie istniejącego archiwum (np. na NAS)</h2>
+            <p class="hint" data-i18n="indexHint">Opcjonalne jednorazowe skanowanie istniejących zdjęć na dysku/NAS, aby zapisać ich hashe w bazie (działa z opcją globalnej deduplikacji). Można przerwać i wznowić w dowolnym momencie — już zindeksowane pliki są pomijane.</p>
+            <div class="field">
+              <label data-i18n="lblArchiveRoot">Folder istniejącego archiwum</label>
+              <div class="row">
+                <input id="archive-root" type="text" data-i18n-placeholder="phArchiveRoot" placeholder="np. \\NAS\Zdjecia" />
+                <button id="btn-browse-archive" class="btn-secondary" data-i18n="btnBrowse">Wybierz...</button>
+              </div>
+            </div>
+            <div class="actions-row">
+              <button id="btn-index-archive" class="btn-primary" data-i18n="btnIndexArchive">Zindeksuj archiwum</button>
+              <button id="btn-cancel-index" class="btn-danger hidden" data-i18n="btnCancelIndex">Przerwij indeksowanie</button>
+            </div>
+            <div id="index-progress-box" class="hidden" style="margin-top: 12px;">
+              <div class="progress-header">
+                <strong id="index-progress-phase" data-i18n="phaseIndexing">Indeksowanie archiwum...</strong>
+                <span id="index-progress-counter">0 / 0 (0%)</span>
+              </div>
+              <div class="progress-track">
+                <div id="index-progress-fill" class="progress-fill"></div>
+              </div>
+              <div id="index-progress-file" class="progress-file"></div>
+            </div>
+            <p id="index-result" class="hint hidden" style="margin-top: 10px;"></p>
+          </div>
+
+          <div class="card">
             <h2 data-i18n="secSettingsTitle">Reguły importu i metadanych</h2>
             <div class="field">
               <label data-i18n="lblFilenameTpl">Szablon nazwy pliku (opcjonalnie, bez rozszerzenia — puste = oryginalna nazwa)</label>

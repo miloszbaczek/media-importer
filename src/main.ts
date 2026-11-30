@@ -92,10 +92,18 @@ interface ImportExecutionReport {
 }
 
 interface ProgressEvent {
-  phase: "scanning" | "importing";
+  phase: "scanning" | "importing" | "indexing";
   current: number;
   total: number;
   current_file: string;
+}
+
+interface ArchiveIndexReport {
+  scanned: number;
+  newly_indexed: number;
+  already_indexed: number;
+  cancelled: boolean;
+  errors: string[];
 }
 
 let currentPlan: ImportPlanSummary | null = null;
@@ -546,8 +554,55 @@ function hideProgress() {
 
 listen<ProgressEvent>("import-progress", (event) => {
   const { phase, current, total, current_file } = event.payload;
+  if (phase === "indexing") {
+    const pct = total > 0 ? Math.min(100, Math.round((current / total) * 100)) : 0;
+    $("index-progress-box").classList.remove("hidden");
+    $("index-progress-counter").textContent = `${current} / ${total} (${pct}%)`;
+    $<HTMLDivElement>("index-progress-fill").style.width = `${pct}%`;
+    $("index-progress-file").textContent = current_file;
+    return;
+  }
   const label = phase === "scanning" ? tr("phaseScanning") : tr("phaseImporting");
   showProgress(label, current, total, current_file);
+});
+
+$("btn-browse-archive").addEventListener("click", async () => {
+  const selected = await open({ directory: true, multiple: false });
+  if (typeof selected === "string") {
+    $<HTMLInputElement>("archive-root").value = selected;
+  }
+});
+
+$("btn-index-archive").addEventListener("click", async () => {
+  const rootPath = $<HTMLInputElement>("archive-root").value.trim();
+  if (!rootPath) return;
+  const btnStart = $<HTMLButtonElement>("btn-index-archive");
+  const btnCancel = $<HTMLButtonElement>("btn-cancel-index");
+  const resultEl = $("index-result");
+  btnStart.disabled = true;
+  btnCancel.classList.remove("hidden");
+  resultEl.classList.add("hidden");
+  $("index-progress-box").classList.remove("hidden");
+  $("index-progress-counter").textContent = "0 / 0 (0%)";
+  $<HTMLDivElement>("index-progress-fill").style.width = "0%";
+  $("index-progress-file").textContent = "";
+
+  try {
+    const rep = await invoke<ArchiveIndexReport>("start_archive_index", { rootPath });
+    resultEl.classList.remove("hidden");
+    const prefix = rep.cancelled ? tr("indexCancelled") : tr("indexDone");
+    resultEl.textContent = `${prefix} ${tr("indexStats")} ${rep.scanned} • ${tr("indexNew")} ${rep.newly_indexed} • ${tr("indexSkipped")} ${rep.already_indexed}`;
+  } catch (err) {
+    alert(`${tr("errIndex")} ${err}`);
+  } finally {
+    btnStart.disabled = false;
+    btnCancel.classList.add("hidden");
+    $("index-progress-box").classList.add("hidden");
+  }
+});
+
+$("btn-cancel-index").addEventListener("click", async () => {
+  await invoke("cancel_archive_index");
 });
 
 async function runDryRunPlan() {
