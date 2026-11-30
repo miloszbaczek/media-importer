@@ -53,6 +53,7 @@ pub struct AppSettings {
     pub move_local_files: bool,
     pub dedup_global_history: bool,
     pub exiftool_path: Option<String>,
+    pub language: String,
 }
 
 impl Default for AppSettings {
@@ -72,8 +73,47 @@ impl Default for AppSettings {
             move_local_files: false,
             dedup_global_history: false,
             exiftool_path: None,
+            language: "pl".to_string(),
         }
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DbConfig {
+    pub db_path: String,
+}
+
+pub fn db_config_file_path() -> PathBuf {
+    let base = dirs::data_local_dir().unwrap_or_else(|| PathBuf::from("."));
+    base.join("MediaImporter").join("db_config.json")
+}
+
+pub fn default_db_path() -> PathBuf {
+    let base = dirs::data_local_dir().unwrap_or_else(|| PathBuf::from("."));
+    base.join("MediaImporter").join("importer.db")
+}
+
+pub fn load_db_config() -> DbConfig {
+    let cfg_path = db_config_file_path();
+    if let Ok(raw) = std::fs::read_to_string(&cfg_path) {
+        if let Ok(cfg) = serde_json::from_str::<DbConfig>(&raw) {
+            if !cfg.db_path.trim().is_empty() {
+                return cfg;
+            }
+        }
+    }
+    DbConfig {
+        db_path: default_db_path().to_string_lossy().to_string(),
+    }
+}
+
+pub fn save_db_config(cfg: &DbConfig) -> Result<()> {
+    let cfg_path = db_config_file_path();
+    if let Some(parent) = cfg_path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(cfg_path, serde_json::to_string_pretty(cfg)?)?;
+    Ok(())
 }
 
 pub struct Database {
@@ -82,16 +122,22 @@ pub struct Database {
 
 impl Database {
     pub fn open_default() -> Result<Self> {
-        let base = dirs::data_local_dir().unwrap_or_else(|| PathBuf::from("."));
-        let dir = base.join("MediaImporter");
-        std::fs::create_dir_all(&dir)?;
-        Self::open(&dir.join("importer.db"))
+        let cfg = load_db_config();
+        let db_path = PathBuf::from(cfg.db_path.trim());
+        if let Some(parent) = db_path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        Self::open(&db_path)
     }
 
     pub fn open(path: &Path) -> Result<Self> {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
         let conn = Connection::open(path)
             .with_context(|| format!("Failed to open SQLite database at {}", path.display()))?;
         let db = Self { conn };
+        db.configure_multiuser_pragmas()?;
         db.init_schema()?;
         Ok(db)
     }
@@ -101,6 +147,33 @@ impl Database {
         let db = Self { conn };
         db.init_schema()?;
         Ok(db)
+    }
+
+    /// Configures SQLite for safe multi-user access over SMB/NAS shares:
+    /// - `busy_timeout = 10000` waits up to 10s when another user holds a write lock.
+    /// - `journal_mode = DELETE` avoids WAL shared-memory issues across SMB network hosts.
+    /// - `synchronous = FULL` ensures durability on network storage.
+    fn configure_multiuser_pragmas(&self) -> Result<()> {
+        self.conn.execute_batch(
+            r#"
+            PRAGMA busy_timeout = 10000;
+            PRAGMA journal_mode = DELETE;
+            PRAGMA synchronous = FULL;
+            "#,
+        )?;
+        Ok(())
+    }
+
+    /// Safely copies the current database to `dest_path` using SQLite `VACUUM INTO`.
+    pub fn export_copy_to(&self, dest_path: &Path) -> Result<()> {
+        if let Some(parent) = dest_path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let dest_str = dest_path.to_string_lossy().replace('\'', "''");
+        self.conn
+            .execute(&format!("VACUUM INTO '{dest_str}'"), [])
+            .with_context(|| format!("Nie udało się skopiować bazy do {}", dest_path.display()))?;
+        Ok(())
     }
 
     fn init_schema(&self) -> Result<()> {

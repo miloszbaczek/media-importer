@@ -33,6 +33,18 @@ body {
   align-items: center;
   margin-bottom: 16px;
 }
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.lang-select {
+  width: auto !important;
+  padding: 5px 10px !important;
+  font-size: 12px !important;
+  border-radius: 999px !important;
+  background: var(--surface) !important;
+}
 
 .brand {
   display: flex;
@@ -40,6 +52,12 @@ body {
   gap: 12px;
 }
 .brand-icon { font-size: 28px; }
+.brand-icon-img {
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  object-fit: cover;
+}
 .brand h1 { margin: 0; font-size: 20px; }
 .subtitle { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
 

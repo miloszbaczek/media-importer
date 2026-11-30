@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
+import { applyStaticTranslations, getInitialLang, Lang, t, TRANSLATIONS } from "./i18n";
 
 interface Author {
   id: number;
@@ -43,6 +44,7 @@ interface AppSettings {
   move_local_files: boolean;
   dedup_global_history: boolean;
   exiftool_path: string | null;
+  language?: string;
 }
 
 interface MtpDeviceInfo {
@@ -102,6 +104,8 @@ let cachedAuthors: Author[] = [];
 type SortKey = "source" | "date" | "device" | "author" | "target" | "status";
 let sortKey: SortKey | null = null;
 let sortAsc = true;
+let currentLang: Lang = getInitialLang();
+const tr = (key: string) => t(currentLang, key);
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 // Tabs
@@ -177,26 +181,26 @@ function syncMediaModeOptions(hasImages: boolean, hasRaw: boolean, hasVideos: bo
   const options: { value: MediaMode; label: string }[] = [];
   if (typesCount === 0) {
     options.push(
-      { value: "AllSameRule", label: "Wspólna reguła katalogów" },
-      { value: "SeparateRules", label: "Osobne reguły dla zdjęć, RAW i filmów" },
+      { value: "AllSameRule", label: tr("modeAllSame") },
+      { value: "SeparateRules", label: tr("modeSeparate") },
     );
   } else if (typesCount === 1) {
     const onlyLabel = hasImages
-      ? "Tylko zdjęcia — wspólna reguła katalogów"
+      ? tr("modeOnlyImages")
       : hasRaw
-        ? "Tylko RAW — wspólna reguła katalogów"
-        : "Tylko filmy — wspólna reguła katalogów";
+        ? tr("modeOnlyRaw")
+        : tr("modeOnlyVideos");
     options.push({ value: "AllSameRule", label: onlyLabel });
   } else {
-    options.push({ value: "AllSameRule", label: "Wszystkie wykryte — wspólna reguła katalogów" });
-    options.push({ value: "SeparateRules", label: "Wszystkie wykryte — osobne reguły katalogów" });
-    if (hasImages) options.push({ value: "ImagesOnly", label: "Tylko zdjęcia" });
-    if (hasRaw) options.push({ value: "RawOnly", label: "Tylko RAW" });
-    if (hasVideos) options.push({ value: "VideosOnly", label: "Tylko filmy" });
+    options.push({ value: "AllSameRule", label: tr("modeDetectedAllSame") });
+    options.push({ value: "SeparateRules", label: tr("modeDetectedSeparate") });
+    if (hasImages) options.push({ value: "ImagesOnly", label: tr("modeImagesOnly") });
+    if (hasRaw) options.push({ value: "RawOnly", label: tr("modeRawOnly") });
+    if (hasVideos) options.push({ value: "VideosOnly", label: tr("modeVideosOnly") });
     if (hasImages && hasRaw && hasVideos) {
-      options.push({ value: "ImagesAndRawOnly", label: "Zdjęcia i RAW (pomiń filmy)" });
-      options.push({ value: "ImagesAndVideosOnly", label: "Zdjęcia i filmy (pomiń RAW)" });
-      options.push({ value: "RawAndVideosOnly", label: "RAW i filmy (pomiń zdjęcia)" });
+      options.push({ value: "ImagesAndRawOnly", label: tr("modeImagesAndRaw") });
+      options.push({ value: "ImagesAndVideosOnly", label: tr("modeImagesAndVideos") });
+      options.push({ value: "RawAndVideosOnly", label: tr("modeRawAndVideos") });
     }
   }
 
@@ -255,11 +259,11 @@ async function refreshEnvironment() {
 
   const badge = $("exiftool-badge");
   if (env.exiftool_path) {
-    badge.textContent = `ExifTool: aktywny`;
+    badge.textContent = tr("exifActive");
     badge.className = "badge badge-ok";
     badge.title = env.exiftool_path;
   } else {
-    badge.textContent = "ExifTool: nie wykryto (tylko szybki odczyt Rust)";
+    badge.textContent = tr("exifMissing");
     badge.className = "badge badge-warn";
   }
 
@@ -299,6 +303,11 @@ function renderMtpSelect(list: MtpDeviceInfo[]) {
 
 async function loadSettingsIntoUi() {
   const s = await invoke<AppSettings>("get_settings");
+  if (s.language && s.language in TRANSLATIONS) {
+    currentLang = s.language as Lang;
+    $<HTMLSelectElement>("lang-select").value = currentLang;
+    applyStaticTranslations(currentLang);
+  }
   $<HTMLInputElement>("dest-root").value = s.dest_root;
   $<HTMLInputElement>("raw-dest-root").value = s.raw_dest_root || "";
   $<HTMLInputElement>("video-dest-root").value = s.video_dest_root || "";
@@ -335,6 +344,7 @@ async function saveSettingsFromUi() {
     move_local_files: $<HTMLInputElement>("opt-move-local").checked,
     dedup_global_history: $<HTMLInputElement>("opt-dedup-global").checked,
     exiftool_path: $<HTMLInputElement>("exiftool-path").value.trim() || null,
+    language: currentLang,
   };
   await invoke("save_settings", { settings });
 }
@@ -357,7 +367,7 @@ async function refreshAuthorsAndDevices() {
     li.innerHTML = `<span>${escapeHtml(a.name)}</span>`;
     const delBtn = document.createElement("button");
     delBtn.className = "btn-danger";
-    delBtn.textContent = "Usuń";
+    delBtn.textContent = tr("btnDelete");
     delBtn.onclick = async () => {
       await invoke("delete_author", { id: a.id });
       await refreshAuthorsAndDevices();
@@ -384,7 +394,7 @@ async function refreshAuthorsAndDevices() {
     li.innerHTML = `<div><strong>${escapeHtml(d.label)}</strong><br><small>${escapeHtml(d.make)} ${escapeHtml(d.model)}${sn} → ${escapeHtml(d.author_name || "")}</small></div>`;
     const delBtn = document.createElement("button");
     delBtn.className = "btn-danger";
-    delBtn.textContent = "Usuń";
+    delBtn.textContent = tr("btnDelete");
     delBtn.onclick = async () => {
       await invoke("delete_device", { id: d.id });
       await refreshAuthorsAndDevices();
@@ -453,11 +463,11 @@ $("btn-add-device").addEventListener("click", async () => {
   const authorId = Number($<HTMLSelectElement>("dev-author").value);
 
   if (!authorId) {
-    alert("Najpierw dodaj i wybierz autora.");
+    alert(tr("errSelectAuthorFirst"));
     return;
   }
   if (!label) {
-    alert("Podaj nazwę urządzenia lub producenta/model.");
+    alert(tr("errDeviceFields"));
     return;
   }
 
@@ -483,12 +493,42 @@ $("btn-add-device").addEventListener("click", async () => {
 $("btn-save-settings").addEventListener("click", async () => {
   await saveSettingsFromUi();
   await refreshEnvironment();
-  alert("Ustawienia zapisane.");
+  alert(tr("settingsSaved"));
 });
 
 $("btn-clear-history").addEventListener("click", async () => {
   const removed = await invoke<number>("clear_import_history");
-  alert(`Wyczyszczono historię importu (usunięto wpisów: ${removed}).`);
+  alert(`${tr("historyCleared")} ${removed}).`);
+});
+
+$("btn-browse-db").addEventListener("click", async () => {
+  const current = $<HTMLInputElement>("db-path").value.trim() || "importer.db";
+  const selected = await save({
+    defaultPath: current,
+    filters: [{ name: "SQLite", extensions: ["db", "sqlite"] }],
+  });
+  if (typeof selected === "string") {
+    $<HTMLInputElement>("db-path").value = selected;
+  }
+});
+
+$("btn-apply-db").addEventListener("click", async () => {
+  const newPath = $<HTMLInputElement>("db-path").value.trim();
+  const copyIfMissing = $<HTMLInputElement>("opt-copy-db").checked;
+  try {
+    const applied = await invoke<string>("set_db_path", {
+      newPath,
+      copyIfMissing,
+    });
+    $<HTMLInputElement>("db-path").value = applied;
+    await loadSettingsIntoUi();
+    await refreshAuthorsAndDevices();
+    await refreshEnvironment();
+    clearDryRunResults();
+    alert(`${tr("dbApplied")} ${applied}`);
+  } catch (err) {
+    alert(`${tr("errDbPath")} ${err}`);
+  }
 });
 
 function showProgress(phaseLabel: string, current: number, total: number, currentFile: string) {
@@ -506,10 +546,7 @@ function hideProgress() {
 
 listen<ProgressEvent>("import-progress", (event) => {
   const { phase, current, total, current_file } = event.payload;
-  const label =
-    phase === "scanning"
-      ? "Skanowanie i odczyt metadanych EXIF..."
-      : "Kopiowanie plików i zapis metadanych (NAS / dysk)...";
+  const label = phase === "scanning" ? tr("phaseScanning") : tr("phaseImporting");
   showProgress(label, current, total, current_file);
 });
 
@@ -525,8 +562,8 @@ async function runDryRunPlan() {
           : { kind: "LocalFolder", path: $<HTMLInputElement>("source-path").value.trim() };
 
     const manualAuthor = $<HTMLSelectElement>("manual-author").value || null;
-    $("btn-plan").textContent = "Skanowanie...";
-    showProgress("Przygotowanie skanowania źródła...", 0, 0, "");
+    $("btn-plan").textContent = tr("btnScanning");
+    showProgress(tr("phasePrepScan"), 0, 0, "");
     const plan = await invoke<ImportPlanSummary>("plan_import", {
       source,
       manualAuthorOverride: manualAuthor,
@@ -535,10 +572,10 @@ async function runDryRunPlan() {
     planDirty = false;
     renderPlan(plan);
   } catch (err) {
-    alert(`Błąd planowania: ${err}`);
+    alert(`${tr("errPlan")} ${err}`);
   } finally {
     hideProgress();
-    $("btn-plan").textContent = "Skanuj i pokaż podgląd (Dry Run)";
+    $("btn-plan").textContent = tr("btnPlan");
   }
 }
 
@@ -553,21 +590,21 @@ function formatBytes(bytes: number): string {
 async function loadConflictThumb(path: string, thumbId: string, metaId: string) {
   const thumbEl = $(thumbId);
   const metaEl = $(metaId);
-  thumbEl.textContent = "Ładowanie miniaturki...";
+  thumbEl.textContent = tr("thumbLoading");
   metaEl.textContent = "";
   try {
     const res = await invoke<{ data_url: string | null; size_bytes: number; ext: string }>(
       "read_file_preview",
       { path },
     );
-    metaEl.textContent = `Rozmiar: ${formatBytes(res.size_bytes)} • Typ: ${res.ext.toUpperCase() || "?"}`;
+    metaEl.textContent = `${tr("sizeLabel")} ${formatBytes(res.size_bytes)} • ${tr("typeLabel")} ${res.ext.toUpperCase() || "?"}`;
     if (res.data_url) {
-      thumbEl.innerHTML = `<img src="${res.data_url}" alt="Podgląd" />`;
+      thumbEl.innerHTML = `<img src="${res.data_url}" alt="Preview" />`;
     } else {
-      thumbEl.textContent = `Brak podglądu dla .${res.ext || "plik"}`;
+      thumbEl.textContent = `${tr("thumbNoPreview")} .${res.ext || "file"}`;
     }
   } catch {
-    thumbEl.textContent = "Nie udało się wczytać podglądu";
+    thumbEl.textContent = tr("thumbError");
   }
 }
 
@@ -577,8 +614,7 @@ function askConflictChoice(
 ): Promise<{ choice: ConflictResolution | null; applyAll: boolean }> {
   return new Promise((resolve) => {
     const modal = $("conflict-modal");
-    $("conflict-desc").textContent =
-      "W folderze docelowym istnieje już inny plik (o innej zawartości) pod tą samą nazwą.";
+    $("conflict-desc").textContent = tr("conflictDesc");
     $("conflict-src").textContent = item.source_display;
     $("conflict-dst").textContent = item.target_path;
     $("conflict-remaining").textContent = String(remainingCount);
@@ -642,21 +678,21 @@ $("btn-execute").addEventListener("click", async () => {
       $<HTMLButtonElement>("btn-execute").disabled = false;
       return;
     }
-    $<HTMLButtonElement>("btn-execute").textContent = "Importowanie...";
-    showProgress("Rozpoczynanie importu...", 0, currentPlan.to_import, "");
+    $<HTMLButtonElement>("btn-execute").textContent = tr("btnImporting");
+    showProgress(tr("phasePrepImport"), 0, currentPlan.to_import, "");
     const report = await invoke<ImportExecutionReport>("run_import", { plan: currentPlan });
     const log = $("import-log");
     log.classList.remove("hidden");
     log.innerHTML = `
-      <h2>Raport importu</h2>
-      <p>Zaimportowano: <strong>${report.imported}</strong> • Pominięto duplikatów: <strong>${report.skipped_duplicates}</strong> • Zapisano autorów w EXIF: <strong>${report.authors_written}</strong></p>
+      <h2>${escapeHtml(tr("reportTitle"))}</h2>
+      <p>${escapeHtml(tr("reportImported"))} <strong>${report.imported}</strong> • ${escapeHtml(tr("reportSkipped"))} <strong>${report.skipped_duplicates}</strong> • ${escapeHtml(tr("reportAuthors"))} <strong>${report.authors_written}</strong></p>
       ${report.errors.length ? `<pre>${escapeHtml(report.errors.join("\n"))}</pre>` : ""}
     `;
   } catch (err) {
-    alert(`Błąd importu: ${err}`);
+    alert(`${tr("errImport")} ${err}`);
   } finally {
     hideProgress();
-    $<HTMLButtonElement>("btn-execute").textContent = "Rozpocznij import";
+    $<HTMLButtonElement>("btn-execute").textContent = tr("btnExecute");
   }
 });
 
@@ -714,11 +750,11 @@ function renderDetectedDevices(plan: ImportPlanSummary) {
     const snText = g.serial ? ` • SN: ${escapeHtml(g.serial)}` : "";
     const statusText = g.assignedAuthor
       ? `→ <strong>${escapeHtml(g.assignedAuthor)}</strong>`
-      : `<span style="color: var(--warn)">brak przypisanego autora</span>`;
+      : `<span style="color: var(--warn)">${escapeHtml(tr("noAssignedAuthor"))}</span>`;
 
     const info = document.createElement("div");
     info.className = "detected-device-info";
-    info.innerHTML = `<strong>${escapeHtml(labelText)}</strong>${snText} (${g.count} plików) ${statusText}`;
+    info.innerHTML = `<strong>${escapeHtml(labelText)}</strong>${snText} (${g.count} ${escapeHtml(tr("filesWord"))}) ${statusText}`;
     row.appendChild(info);
 
     if (!g.assignedAuthor) {
@@ -728,7 +764,7 @@ function renderDetectedDevices(plan: ImportPlanSummary) {
       if (cachedAuthors.length === 0) {
         const hint = document.createElement("span");
         hint.className = "hint";
-        hint.textContent = "Dodaj autora w zakładce „Autorzy i urządzenia”";
+        hint.textContent = tr("addAuthorFirst");
         actions.appendChild(hint);
       } else {
         const sel = document.createElement("select");
@@ -741,10 +777,10 @@ function renderDetectedDevices(plan: ImportPlanSummary) {
 
         const btn = document.createElement("button");
         btn.className = "btn-primary";
-        btn.textContent = "Przypisz do autora";
+        btn.textContent = tr("btnAssignAuthor");
         btn.onclick = async () => {
           btn.disabled = true;
-          btn.textContent = "Zapisywanie...";
+          btn.textContent = tr("btnSaving");
           try {
             await invoke("upsert_device", {
               id: null,
@@ -810,7 +846,7 @@ function renderFolderTree(plan: ImportPlanSummary) {
   lastUniqueTargetFolders = Array.from(uniqueDirs).filter(Boolean).sort();
 
   if (root.children.size === 0) {
-    container.innerHTML = '<span class="hint">Brak nowych plików do zaimportowania.</span>';
+    container.innerHTML = `<span class="hint">${escapeHtml(tr("noNewFilesTree"))}</span>`;
     return;
   }
 
@@ -818,14 +854,14 @@ function renderFolderTree(plan: ImportPlanSummary) {
     const ul = document.createElement("ul");
     ul.className = isRoot ? "tree-list tree-root" : "tree-list";
     const sorted = Array.from(node.children.values()).sort((a, b) =>
-      a.name.localeCompare(b.name, "pl"),
+      a.name.localeCompare(b.name, currentLang),
     );
     for (const child of sorted) {
       const li = document.createElement("li");
       li.className = "tree-node";
       const countBadge =
         child.directFiles > 0
-          ? ` <span class="tree-count">(${child.directFiles} nowych plików)</span>`
+          ? ` <span class="tree-count">(${child.directFiles} ${escapeHtml(tr("newFilesCount"))})</span>`
           : "";
       li.innerHTML = `📁 <strong>${escapeHtml(child.name)}</strong>${countBadge}`;
       if (child.children.size > 0) {
@@ -843,9 +879,9 @@ $("btn-copy-folders").addEventListener("click", async () => {
   if (lastUniqueTargetFolders.length === 0) return;
   try {
     await navigator.clipboard.writeText(lastUniqueTargetFolders.join("\n"));
-    $("btn-copy-folders").textContent = "Skopiowano!";
+    $("btn-copy-folders").textContent = tr("btnCopied");
     setTimeout(() => {
-      $("btn-copy-folders").textContent = "Kopiuj listę folderów";
+      $("btn-copy-folders").textContent = tr("btnCopyFolders");
     }, 1500);
   } catch (err) {
     alert(`Nie udało się skopiować do schowka: ${err}`);
@@ -893,10 +929,10 @@ function getItemSortValue(item: ImportPlanItem, key: SortKey): string {
       return item.target_path;
     case "status":
       return item.is_duplicate
-        ? "Duplikat (pominięty)"
+        ? tr("statusDuplicate")
         : item.has_name_conflict
-          ? "Konflikt nazwy (inny plik)"
-          : "Do importu";
+          ? tr("statusConflict")
+          : tr("statusImport");
   }
 }
 
@@ -907,7 +943,7 @@ function renderPlanTable(plan: ImportPlanSummary) {
     items.sort((a, b) => {
       const va = getItemSortValue(a, k);
       const vb = getItemSortValue(b, k);
-      const cmp = va.localeCompare(vb, "pl", { numeric: true, sensitivity: "base" });
+      const cmp = va.localeCompare(vb, currentLang, { numeric: true, sensitivity: "base" });
       return sortAsc ? cmp : -cmp;
     });
   }
@@ -921,25 +957,25 @@ function renderPlanTable(plan: ImportPlanSummary) {
   const tbody = $("plan-tbody");
   tbody.innerHTML = "";
   for (const item of items.slice(0, 500)) {
-    const tr = document.createElement("tr");
+    const row = document.createElement("tr");
     const dev = [item.detected_make, item.detected_model].filter(Boolean).join(" ") || "—";
     const author = item.resolved_author
       ? `${escapeHtml(item.resolved_author)}${item.will_write_author ? " (+EXIF)" : ""}`
       : "—";
     const status = item.is_duplicate
-      ? "Duplikat (pominięty)"
+      ? tr("statusDuplicate")
       : item.has_name_conflict
-        ? "Konflikt nazwy (inny plik)"
-        : "Do importu";
-    tr.innerHTML = `
+        ? tr("statusConflict")
+        : tr("statusImport");
+    row.innerHTML = `
       <td>${escapeHtml(item.source_display)}</td>
-      <td>${escapeHtml(item.timestamp_display || "Brak")}</td>
+      <td>${escapeHtml(item.timestamp_display || tr("noDate"))}</td>
       <td>${escapeHtml(dev)}</td>
       <td>${author}</td>
       <td>${escapeHtml(item.target_path)}</td>
       <td>${status}</td>
     `;
-    tbody.appendChild(tr);
+    tbody.appendChild(row);
   }
 }
 
@@ -966,8 +1002,26 @@ function escapeHtml(str: string): string {
     .replace(/"/g, "&quot;");
 }
 
+$<HTMLSelectElement>("lang-select").value = currentLang;
+applyStaticTranslations(currentLang);
+
+$<HTMLSelectElement>("lang-select").addEventListener("change", async () => {
+  currentLang = $<HTMLSelectElement>("lang-select").value as Lang;
+  localStorage.setItem("media_importer_lang", currentLang);
+  applyStaticTranslations(currentLang);
+  await saveSettingsFromUi();
+  await refreshEnvironment();
+  await refreshAuthorsAndDevices();
+  if (currentPlan) {
+    renderPlan(currentPlan);
+  } else {
+    syncMediaModeOptions(false, false, false);
+  }
+});
+
 // Init
 (async () => {
+  $<HTMLInputElement>("db-path").value = await invoke<string>("get_db_path");
   await loadSettingsIntoUi();
   await refreshAuthorsAndDevices();
   await refreshEnvironment();

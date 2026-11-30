@@ -6,3 +6,4 @@ src-tauri/gen/
 *.sqlite
 .DS_Store
 Thumbs.db
+src-tauri/resources/exiftool/

@@ -1,4 +1,6 @@
-use importer_core::db::{AppSettings, Author, Database, Device};
+use importer_core::db::{
+    load_db_config, save_db_config, AppSettings, Author, Database, DbConfig, Device,
+};
 use importer_core::importer::{
     build_import_plan_with_progress, execute_import_plan_with_progress, ImportExecutionReport,
     ImportPlanSummary, ImportSourceRequest,
@@ -30,6 +32,37 @@ fn get_environment_status(state: State<'_, AppState>) -> Result<serde_json::Valu
 #[tauri::command]
 fn list_mtp() -> Result<Vec<MtpDeviceInfo>, String> {
     list_mtp_devices().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn get_db_path() -> Result<String, String> {
+    Ok(load_db_config().db_path)
+}
+
+#[tauri::command]
+fn set_db_path(
+    state: State<'_, AppState>,
+    new_path: String,
+    copy_if_missing: bool,
+) -> Result<String, String> {
+    let trimmed = new_path.trim().to_string();
+    if trimmed.is_empty() {
+        return Err("Ścieżka do bazy danych nie może być pusta".to_string());
+    }
+    let target = std::path::PathBuf::from(&trimmed);
+    let mut db_guard = state.db.lock().map_err(|e| e.to_string())?;
+
+    if !target.exists() && copy_if_missing {
+        db_guard.export_copy_to(&target).map_err(|e| e.to_string())?;
+    }
+
+    let new_db = Database::open(&target).map_err(|e| e.to_string())?;
+    save_db_config(&DbConfig {
+        db_path: trimmed.clone(),
+    })
+    .map_err(|e| e.to_string())?;
+    *db_guard = new_db;
+    Ok(trimmed)
 }
 
 #[tauri::command]
@@ -214,6 +247,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_environment_status,
             list_mtp,
+            get_db_path,
+            set_db_path,
             get_settings,
             save_settings,
             list_authors,

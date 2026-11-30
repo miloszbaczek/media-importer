@@ -10,19 +10,28 @@
     <div class="app-shell">
       <header class="topbar">
         <div class="brand">
-          <span class="brand-icon">📷</span>
+          <img src="/app-icon.png" alt="Media Importer" class="brand-icon-img" />
           <div>
             <h1>Media Importer</h1>
-            <p class="subtitle">EXIF • Tokeny folderów • Autorzy i Urządzenia</p>
+            <p class="subtitle" data-i18n="subtitle">EXIF • Tokeny folderów • Autorzy i Urządzenia</p>
           </div>
         </div>
-        <div id="exiftool-badge" class="badge badge-warn">Sprawdzanie ExifTool...</div>
+        <div class="topbar-right">
+          <div id="exiftool-badge" class="badge badge-warn">ExifTool...</div>
+          <select id="lang-select" class="lang-select" aria-label="Language">
+            <option value="pl">🇵🇱 Polski</option>
+            <option value="en">🇬🇧 English</option>
+            <option value="de">🇩🇪 Deutsch</option>
+            <option value="es">🇪🇸 Español</option>
+            <option value="it">🇮🇹 Italiano</option>
+          </select>
+        </div>
       </header>
 
       <nav class="tabs">
-        <button class="tab active" data-tab="import">Import i podgląd</button>
-        <button class="tab" data-tab="authors">Autorzy i urządzenia</button>
-        <button class="tab" data-tab="settings">Ustawienia i tokeny</button>
+        <button class="tab active" data-tab="import" data-i18n="tabImport">Import i podgląd</button>
+        <button class="tab" data-tab="authors" data-i18n="tabAuthors">Autorzy i urządzenia</button>
+        <button class="tab" data-tab="settings" data-i18n="tabSettings">Ustawienia i tokeny</button>
       </nav>
 
       <main class="content">
@@ -30,35 +39,35 @@
         <section id="tab-import" class="tab-panel active">
           <div class="grid-2">
             <div class="card">
-              <h2>1. Źródło materiałów</h2>
+              <h2 data-i18n="secSourceTitle">1. Źródło materiałów</h2>
               <div class="field">
-                <label>Typ źródła</label>
+                <label data-i18n="lblSourceType">Typ źródła</label>
                 <select id="source-kind">
-                  <option value="LocalFolder">Folder lokalny / karta SD / dysk USB / rozpakowany Takeout</option>
-                  <option value="TakeoutZip">Archiwum Google Takeout (.zip)</option>
-                  <option value="MtpDevice">Telefon / aparat przez USB (MTP/WPD)</option>
+                  <option value="LocalFolder" data-i18n="optLocalFolder">Folder lokalny / karta SD / dysk USB / rozpakowany Takeout</option>
+                  <option value="TakeoutZip" data-i18n="optTakeoutZip">Archiwum Google Takeout (.zip)</option>
+                  <option value="MtpDevice" data-i18n="optMtpDevice">Telefon / aparat przez USB (MTP/WPD)</option>
                 </select>
               </div>
 
               <div id="source-path-group" class="field">
-                <label>Ścieżka źródłowa</label>
+                <label data-i18n="lblSourcePath">Ścieżka źródłowa</label>
                 <div class="row">
-                  <input id="source-path" type="text" placeholder="Wybierz folder, kartę SD lub plik ZIP..." />
-                  <button id="btn-browse-source" class="btn-secondary">Wybierz...</button>
+                  <input id="source-path" type="text" data-i18n-placeholder="phSourcePath" placeholder="Wybierz folder, kartę SD lub plik ZIP..." />
+                  <button id="btn-browse-source" class="btn-secondary" data-i18n="btnBrowse">Wybierz...</button>
                 </div>
                 <div id="quick-drives" class="chip-row"></div>
               </div>
 
               <div id="source-mtp-group" class="field hidden">
-                <label>Podłączone urządzenie MTP</label>
+                <label data-i18n="lblMtpDevice">Podłączone urządzenie MTP</label>
                 <div class="row">
                   <select id="mtp-select"></select>
-                  <button id="btn-refresh-mtp" class="btn-secondary">Odśwież</button>
+                  <button id="btn-refresh-mtp" class="btn-secondary" data-i18n="btnRefresh">Odśwież</button>
                 </div>
               </div>
 
               <div class="field">
-                <label>Domyślny autor (opcjonalnie, gdy brak w EXIF i bazie urządzeń)</label>
+                <label data-i18n="lblManualAuthor">Domyślny autor (opcjonalnie, gdy brak w EXIF i bazie urządzeń)</label>
                 <select id="manual-author">
                   <option value="">— Brak (tylko z EXIF lub bazy urządzeń) —</option>
                 </select>
@@ -66,17 +75,17 @@
             </div>
 
             <div class="card">
-              <h2>2. Folder docelowy i szablon</h2>
+              <h2 data-i18n="secDestTitle">2. Folder docelowy i szablon</h2>
               <div class="field">
-                <label>Folder główny (docelowy)</label>
+                <label data-i18n="lblDestRoot">Folder główny (docelowy)</label>
                 <div class="row">
-                  <input id="dest-root" type="text" placeholder="np. D:\Zdjęcia" />
-                  <button id="btn-browse-dest" class="btn-secondary">Wybierz...</button>
+                  <input id="dest-root" type="text" data-i18n-placeholder="phDestRoot" placeholder="np. D:\Zdjęcia" />
+                  <button id="btn-browse-dest" class="btn-secondary" data-i18n="btnBrowse">Wybierz...</button>
                 </div>
               </div>
 
               <div class="field">
-                <label>Szablon podkatalogów (tokeny)</label>
+                <label data-i18n="lblFolderTpl">Szablon podkatalogów (tokeny)</label>
                 <input id="folder-template" type="text" placeholder="{YYYY}/{MM}/{DD}" />
                 <div class="chip-row">
                   <button class="chip preset-btn" data-tpl="{YYYY}/{MM}/{DD}">YYYY/MM/DD</button>
@@ -88,8 +97,8 @@
 
               <div class="field">
                 <label>
-                  Obsługa zdjęć, RAW i filmów
-                  <span id="media-mode-warn" class="warn-icon hidden" title="W paczce wykryto różne typy mediów — sprawdź wybraną regułę obsługi.">⚠️ Wykryto różne typy mediów</span>
+                  <span data-i18n="lblMediaMode">Obsługa zdjęć, RAW i filmów</span>
+                  <span id="media-mode-warn" class="warn-icon hidden" data-i18n="warnMixedMedia" data-i18n-title="warnMixedTitle" title="W paczce wykryto różne typy mediów — sprawdź wybraną regułę obsługi.">⚠️ Wykryto różne typy mediów</span>
                 </label>
                 <select id="media-mode">
                   <option value="AllSameRule">Wspólna reguła katalogów</option>
@@ -98,15 +107,15 @@
               </div>
 
               <div id="raw-root-group" class="field hidden">
-                <label>Folder główny dla obrazów RAW (opcjonalnie — puste = ten sam co dla zdjęć)</label>
+                <label data-i18n="lblRawRoot">Folder główny dla obrazów RAW (opcjonalnie — puste = ten sam co dla zdjęć)</label>
                 <div class="row">
-                  <input id="raw-dest-root" type="text" placeholder="np. D:\RAW (puste = folder główny powyżej)" />
-                  <button id="btn-browse-raw-dest" class="btn-secondary">Wybierz...</button>
+                  <input id="raw-dest-root" type="text" data-i18n-placeholder="phRawRoot" placeholder="np. D:\RAW (puste = folder główny powyżej)" />
+                  <button id="btn-browse-raw-dest" class="btn-secondary" data-i18n="btnBrowse">Wybierz...</button>
                 </div>
               </div>
 
               <div id="raw-template-group" class="field hidden">
-                <label>Szablon podkatalogów dla obrazów RAW (tokeny)</label>
+                <label data-i18n="lblRawTpl">Szablon podkatalogów dla obrazów RAW (tokeny)</label>
                 <input id="raw-folder-template" type="text" placeholder="{YYYY}/{MM}/{DD}" />
                 <div class="chip-row">
                   <button class="chip raw-preset-btn" data-tpl="{YYYY}/{MM}/{DD}">YYYY/MM/DD</button>
@@ -117,15 +126,15 @@
               </div>
 
               <div id="video-root-group" class="field hidden">
-                <label>Folder główny dla filmów (opcjonalnie — puste = ten sam co dla zdjęć)</label>
+                <label data-i18n="lblVideoRoot">Folder główny dla filmów (opcjonalnie — puste = ten sam co dla zdjęć)</label>
                 <div class="row">
-                  <input id="video-dest-root" type="text" placeholder="np. D:\Filmy (puste = folder główny powyżej)" />
-                  <button id="btn-browse-video-dest" class="btn-secondary">Wybierz...</button>
+                  <input id="video-dest-root" type="text" data-i18n-placeholder="phVideoRoot" placeholder="np. D:\Filmy (puste = folder główny powyżej)" />
+                  <button id="btn-browse-video-dest" class="btn-secondary" data-i18n="btnBrowse">Wybierz...</button>
                 </div>
               </div>
 
               <div id="video-template-group" class="field hidden">
-                <label>Szablon podkatalogów dla filmów (tokeny)</label>
+                <label data-i18n="lblVideoTpl">Szablon podkatalogów dla filmów (tokeny)</label>
                 <input id="video-folder-template" type="text" placeholder="{YYYY}/{MM}/{DD}" />
                 <div class="chip-row">
                   <button class="chip video-preset-btn" data-tpl="{YYYY}/{MM}/{DD}">YYYY/MM/DD</button>
@@ -136,8 +145,8 @@
               </div>
 
               <div class="actions-row">
-                <button id="btn-plan" class="btn-primary">Skanuj i pokaż podgląd (Dry Run)</button>
-                <button id="btn-execute" class="btn-success" disabled>Rozpocznij import</button>
+                <button id="btn-plan" class="btn-primary" data-i18n="btnPlan">Skanuj i pokaż podgląd (Dry Run)</button>
+                <button id="btn-execute" class="btn-success" disabled data-i18n="btnExecute">Rozpocznij import</button>
               </div>
             </div>
           </div>
@@ -155,24 +164,24 @@
 
           <div id="plan-summary" class="card hidden">
             <div class="summary-bar">
-              <div><strong>Przeskanowano:</strong> <span id="sum-total">0</span></div>
-              <div><strong>Zdjęcia:</strong> <span id="sum-images">0</span></div>
-              <div><strong>RAW:</strong> <span id="sum-raw">0</span></div>
-              <div><strong>Filmy:</strong> <span id="sum-videos">0</span></div>
-              <div><strong>Do importu:</strong> <span id="sum-import">0</span></div>
-              <div><strong>Duplikaty (pominięte):</strong> <span id="sum-dups">0</span></div>
-              <div><strong>Konflikty nazw:</strong> <span id="sum-conflicts">0</span></div>
-              <div><strong>Bez daty EXIF:</strong> <span id="sum-nodate">0</span></div>
-              <div><strong>Bez autora:</strong> <span id="sum-noauthor">0</span></div>
+              <div><strong data-i18n="sumScanned">Przeskanowano:</strong> <span id="sum-total">0</span></div>
+              <div><strong data-i18n="sumImages">Zdjęcia:</strong> <span id="sum-images">0</span></div>
+              <div><strong data-i18n="sumRaw">RAW:</strong> <span id="sum-raw">0</span></div>
+              <div><strong data-i18n="sumVideos">Filmy:</strong> <span id="sum-videos">0</span></div>
+              <div><strong data-i18n="sumImport">Do importu:</strong> <span id="sum-import">0</span></div>
+              <div><strong data-i18n="sumDups">Duplikaty (pominięte):</strong> <span id="sum-dups">0</span></div>
+              <div><strong data-i18n="sumConflicts">Konflikty nazw:</strong> <span id="sum-conflicts">0</span></div>
+              <div><strong data-i18n="sumNoDate">Bez daty EXIF:</strong> <span id="sum-nodate">0</span></div>
+              <div><strong data-i18n="sumNoAuthor">Bez autora:</strong> <span id="sum-noauthor">0</span></div>
             </div>
             <div id="detected-devices-box" class="detected-devices hidden">
-              <div class="detected-devices-title">Wykryte urządzenia w skanie (przypisz do autora 1 kliknięciem):</div>
+              <div class="detected-devices-title" data-i18n="detectedTitle">Wykryte urządzenia w skanie (przypisz do autora 1 kliknięciem):</div>
               <div id="detected-devices-list" class="detected-devices-list"></div>
             </div>
 
             <div class="subtabs">
-              <button class="subtab active" data-subtab="list">Lista plików</button>
-              <button class="subtab" data-subtab="tree">Drzewo katalogów docelowych</button>
+              <button class="subtab active" data-subtab="list" data-i18n="subtabList">Lista plików</button>
+              <button class="subtab" data-subtab="tree" data-i18n="subtabTree">Drzewo katalogów docelowych</button>
             </div>
 
             <div id="subtab-list" class="subtab-panel active">
@@ -180,12 +189,12 @@
                 <table>
                   <thead>
                     <tr>
-                      <th class="sortable" data-sort="source">Plik źródłowy <span class="sort-ind"></span></th>
-                      <th class="sortable" data-sort="date">Data <span class="sort-ind"></span></th>
-                      <th class="sortable" data-sort="device">Urządzenie <span class="sort-ind"></span></th>
-                      <th class="sortable" data-sort="author">Autor (EXIF / Baza) <span class="sort-ind"></span></th>
-                      <th class="sortable" data-sort="target">Ścieżka docelowa <span class="sort-ind"></span></th>
-                      <th class="sortable" data-sort="status">Status <span class="sort-ind"></span></th>
+                      <th class="sortable" data-sort="source"><span data-i18n="colSource">Plik źródłowy</span> <span class="sort-ind"></span></th>
+                      <th class="sortable" data-sort="date"><span data-i18n="colDate">Data</span> <span class="sort-ind"></span></th>
+                      <th class="sortable" data-sort="device"><span data-i18n="colDevice">Urządzenie</span> <span class="sort-ind"></span></th>
+                      <th class="sortable" data-sort="author"><span data-i18n="colAuthor">Autor (EXIF / Baza)</span> <span class="sort-ind"></span></th>
+                      <th class="sortable" data-sort="target"><span data-i18n="colTarget">Ścieżka docelowa</span> <span class="sort-ind"></span></th>
+                      <th class="sortable" data-sort="status"><span data-i18n="colStatus">Status</span> <span class="sort-ind"></span></th>
                     </tr>
                   </thead>
                   <tbody id="plan-tbody"></tbody>
@@ -195,8 +204,8 @@
 
             <div id="subtab-tree" class="subtab-panel">
               <div class="tree-toolbar">
-                <span class="hint">Katalogi, do których trafią nowe pliki (do wskazania w programie katalogującym):</span>
-                <button id="btn-copy-folders" class="btn-secondary">Kopiuj listę folderów</button>
+                <span class="hint" data-i18n="treeHint">Katalogi, do których trafią nowe pliki (do wskazania w programie katalogującym):</span>
+                <button id="btn-copy-folders" class="btn-secondary" data-i18n="btnCopyFolders">Kopiuj listę folderów</button>
               </div>
               <div id="folder-tree" class="folder-tree"></div>
             </div>
@@ -209,41 +218,41 @@
         <section id="tab-authors" class="tab-panel">
           <div class="grid-2">
             <div class="card">
-              <h2>Autorzy zdjęć</h2>
+              <h2 data-i18n="secAuthorsTitle">Autorzy zdjęć</h2>
               <div class="row">
-                <input id="new-author-name" type="text" placeholder="Imię i nazwisko autora..." />
-                <button id="btn-add-author" class="btn-primary">Dodaj autora</button>
+                <input id="new-author-name" type="text" data-i18n-placeholder="phAuthorName" placeholder="Imię i nazwisko autora..." />
+                <button id="btn-add-author" class="btn-primary" data-i18n="btnAddAuthor">Dodaj autora</button>
               </div>
               <ul id="authors-list" class="item-list"></ul>
             </div>
 
             <div class="card">
-              <h2>Urządzenia przypisane do autorów</h2>
+              <h2 data-i18n="secDevicesTitle">Urządzenia przypisane do autorów</h2>
               <div class="field">
-                <label>Nazwa własna urządzenia</label>
-                <input id="dev-label" type="text" placeholder="np. iPhone 15 Jana" />
+                <label data-i18n="lblDevLabel">Nazwa własna urządzenia</label>
+                <input id="dev-label" type="text" data-i18n-placeholder="phDevLabel" placeholder="np. iPhone 15 Jana" />
               </div>
               <div class="grid-2-tight">
                 <div class="field">
-                  <label>Producent (EXIF Make)</label>
-                  <input id="dev-make" type="text" placeholder="np. Apple, Sony" />
+                  <label data-i18n="lblDevMake">Producent (EXIF Make)</label>
+                  <input id="dev-make" type="text" data-i18n-placeholder="phDevMake" placeholder="np. Apple, Sony" />
                 </div>
                 <div class="field">
-                  <label>Model (EXIF Model)</label>
-                  <input id="dev-model" type="text" placeholder="np. iPhone 15 Pro, ILCE-7M4" />
+                  <label data-i18n="lblDevModel">Model (EXIF Model)</label>
+                  <input id="dev-model" type="text" data-i18n-placeholder="phDevModel" placeholder="np. iPhone 15 Pro, ILCE-7M4" />
                 </div>
               </div>
               <div class="grid-2-tight">
                 <div class="field">
-                  <label>Numer seryjny (opcjonalnie)</label>
+                  <label data-i18n="lblDevSerial">Numer seryjny (opcjonalnie)</label>
                   <input id="dev-serial" type="text" placeholder="BodySerialNumber" />
                 </div>
                 <div class="field">
-                  <label>Przypisany autor</label>
+                  <label data-i18n="lblDevAuthor">Przypisany autor</label>
                   <select id="dev-author"></select>
                 </div>
               </div>
-              <button id="btn-add-device" class="btn-primary">Zapisz urządzenie</button>
+              <button id="btn-add-device" class="btn-primary" data-i18n="btnSaveDevice">Zapisz urządzenie</button>
               <ul id="devices-list" class="item-list"></ul>
             </div>
           </div>
@@ -252,39 +261,57 @@
         <!-- TAB: SETTINGS -->
         <section id="tab-settings" class="tab-panel">
           <div class="card">
-            <h2>Reguły importu i metadanych</h2>
+            <h2 data-i18n="secDbTitle">Współdzielona baza danych (np. na dysku NAS)</h2>
+            <p class="hint" data-i18n="dbHint">Wskaż wspólny plik bazy SQLite (np. \\NAS\Zdjecia\importer.db), aby współdzielić autorów, urządzenia i historię importu między kilkoma użytkownikami.</p>
             <div class="field">
-              <label>Szablon nazwy pliku (opcjonalnie, bez rozszerzenia — puste = oryginalna nazwa)</label>
-              <input id="filename-template" type="text" placeholder="np. {YYYY}{MM}{DD}_{HH}{mm}{ss}_{OrigName}" />
+              <label data-i18n="lblDbPath">Ścieżka do pliku bazy danych (.db)</label>
+              <div class="row">
+                <input id="db-path" type="text" placeholder="importer.db" />
+                <button id="btn-browse-db" class="btn-secondary" data-i18n="btnBrowse">Wybierz...</button>
+              </div>
+            </div>
+            <div class="checkbox-row">
+              <label><input id="opt-copy-db" type="checkbox" checked /> <span data-i18n="chkCopyDb">Jeśli plik nie istnieje w nowej lokalizacji, skopiuj do niego obecną bazę (autorzy, urządzenia, historia)</span></label>
+            </div>
+            <div class="actions-row">
+              <button id="btn-apply-db" class="btn-primary" data-i18n="btnApplyDb">Zastosuj lokalizację bazy</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2 data-i18n="secSettingsTitle">Reguły importu i metadanych</h2>
+            <div class="field">
+              <label data-i18n="lblFilenameTpl">Szablon nazwy pliku (opcjonalnie, bez rozszerzenia — puste = oryginalna nazwa)</label>
+              <input id="filename-template" type="text" data-i18n-placeholder="phFilenameTpl" placeholder="np. {YYYY}{MM}{DD}_{HH}{mm}{ss}_{OrigName}" />
             </div>
             <div class="field">
-              <label>Folder dla plików bez daty</label>
+              <label data-i18n="lblUnknownDate">Folder dla plików bez daty</label>
               <input id="unknown-date-folder" type="text" placeholder="_Nieznana_Data" />
             </div>
             <div class="checkbox-row">
-              <label><input id="opt-write-author" type="checkbox" /> Dopisuj autora do EXIF/XMP na skopiowanym pliku, jeśli w pliku brak autora</label>
+              <label><input id="opt-write-author" type="checkbox" /> <span data-i18n="chkWriteAuthor">Dopisuj autora do EXIF/XMP na skopiowanym pliku, jeśli w pliku brak autora</span></label>
             </div>
             <div class="checkbox-row">
-              <label><input id="opt-fallback-mtime" type="checkbox" /> Użyj daty modyfikacji pliku (mtime), jeśli brak daty w EXIF i Google Takeout JSON</label>
+              <label><input id="opt-fallback-mtime" type="checkbox" /> <span data-i18n="chkFallbackMtime">Użyj daty modyfikacji pliku (mtime), jeśli brak daty w EXIF i Google Takeout JSON</span></label>
             </div>
             <div class="checkbox-row">
-              <label><input id="opt-move-local" type="checkbox" /> Przenoś pliki zamiast kopiować (dotyczy tylko folderów lokalnych)</label>
+              <label><input id="opt-move-local" type="checkbox" /> <span data-i18n="chkMoveLocal">Przenoś pliki zamiast kopiować (dotyczy tylko folderów lokalnych)</span></label>
             </div>
             <div class="checkbox-row">
-              <label><input id="opt-dedup-global" type="checkbox" /> Globalna deduplikacja po historii importu (pomijaj identyczne pliki nawet pod inną nazwą)</label>
+              <label><input id="opt-dedup-global" type="checkbox" /> <span data-i18n="chkDedupGlobal">Globalna deduplikacja po historii importu (pomijaj identyczne pliki nawet pod inną nazwą)</span></label>
             </div>
             <div class="field">
-              <label>Ścieżka do ExifTool (opcjonalnie — puste = wykrywanie automatyczne)</label>
-              <input id="exiftool-path" type="text" placeholder="Automatycznie" />
+              <label data-i18n="lblExiftoolPath">Ścieżka do ExifTool (opcjonalnie — puste = wykrywanie automatyczne)</label>
+              <input id="exiftool-path" type="text" data-i18n-placeholder="phExiftoolPath" placeholder="Automatycznie" />
             </div>
             <p class="hint">
-              Dostępne tokeny: <code>{YYYY}</code>, <code>{YY}</code>, <code>{MM}</code>, <code>{DD}</code>,
+              Tokeny: <code>{YYYY}</code>, <code>{YY}</code>, <code>{MM}</code>, <code>{DD}</code>,
               <code>{HH}</code>, <code>{mm}</code>, <code>{ss}</code>, <code>{YYYY-MM}</code>, <code>{YYYY-MM-DD}</code>,
               <code>{Author}</code>, <code>{Device}</code>, <code>{Make}</code>, <code>{Model}</code>, <code>{OrigName}</code>.
             </p>
             <div class="actions-row">
-              <button id="btn-save-settings" class="btn-primary">Zapisz ustawienia</button>
-              <button id="btn-clear-history" class="btn-secondary">Wyczyść historię importu (indeks duplikatów)</button>
+              <button id="btn-save-settings" class="btn-primary" data-i18n="btnSaveSettings">Zapisz ustawienia</button>
+              <button id="btn-clear-history" class="btn-secondary" data-i18n="btnClearHistory">Wyczyść historię importu (indeks duplikatów)</button>
             </div>
           </div>
         </section>
@@ -294,30 +321,30 @@
     <!-- MODAL KONFLIKTU NAZW -->
     <div id="conflict-modal" class="modal-backdrop hidden">
       <div class="modal-card">
-        <h3>⚠️ Konflikt nazwy pliku</h3>
-        <p id="conflict-desc" class="hint"></p>
+        <h3 data-i18n="conflictTitle">⚠️ Konflikt nazwy pliku</h3>
+        <p id="conflict-desc" class="hint" data-i18n="conflictDesc"></p>
         <div class="conflict-compare">
           <div class="conflict-side">
-            <div class="conflict-side-title">Nowy plik (importowany)</div>
-            <div id="conflict-src-thumb" class="conflict-thumb">Ładowanie...</div>
+            <div class="conflict-side-title" data-i18n="conflictNew">Nowy plik (importowany)</div>
+            <div id="conflict-src-thumb" class="conflict-thumb">...</div>
             <div id="conflict-src-meta" class="hint"></div>
             <div id="conflict-src" class="conflict-path"></div>
           </div>
           <div class="conflict-side">
-            <div class="conflict-side-title">Istniejący plik docelowy</div>
-            <div id="conflict-dst-thumb" class="conflict-thumb">Ładowanie...</div>
+            <div class="conflict-side-title" data-i18n="conflictExisting">Istniejący plik docelowy</div>
+            <div id="conflict-dst-thumb" class="conflict-thumb">...</div>
             <div id="conflict-dst-meta" class="hint"></div>
             <div id="conflict-dst" class="conflict-path"></div>
           </div>
         </div>
         <div class="checkbox-row">
-          <label><input id="conflict-apply-all" type="checkbox" /> Zastosuj tę decyzję do wszystkich pozostałych konfliktów (<span id="conflict-remaining">0</span>)</label>
+          <label><input id="conflict-apply-all" type="checkbox" /> <span data-i18n="conflictApplyAll">Zastosuj tę decyzję do wszystkich pozostałych konfliktów</span> (<span id="conflict-remaining">0</span>)</label>
         </div>
         <div class="modal-actions">
-          <button id="btn-conflict-rename" class="btn-primary">Zmień nazwę nowego pliku</button>
-          <button id="btn-conflict-overwrite" class="btn-warn">Zastąp stary plik nowym</button>
-          <button id="btn-conflict-skip" class="btn-secondary">Nie importuj nowego pliku</button>
-          <button id="btn-conflict-cancel" class="btn-danger">Anuluj import</button>
+          <button id="btn-conflict-rename" class="btn-primary" data-i18n="btnRename">Zmień nazwę nowego pliku</button>
+          <button id="btn-conflict-overwrite" class="btn-warn" data-i18n="btnOverwrite">Zastąp stary plik nowym</button>
+          <button id="btn-conflict-skip" class="btn-secondary" data-i18n="btnSkip">Nie importuj nowego pliku</button>
+          <button id="btn-conflict-cancel" class="btn-danger" data-i18n="btnCancel">Anuluj import</button>
         </div>
       </div>
     </div>

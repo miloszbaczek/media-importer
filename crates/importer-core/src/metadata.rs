@@ -29,6 +29,23 @@ pub fn find_exiftool(configured: Option<&str>) -> Option<PathBuf> {
         }
     }
 
+    // Check bundled ExifTool next to the installed/running executable
+    if let Ok(exe_path) = std::env::current_exe() {
+        if let Some(exe_dir) = exe_path.parent() {
+            let bundled_candidates = [
+                exe_dir.join("resources").join("exiftool").join("ExifTool.exe"),
+                exe_dir.join("exiftool").join("ExifTool.exe"),
+                exe_dir.join("resources").join("ExifTool.exe"),
+                exe_dir.join("ExifTool.exe"),
+            ];
+            for cand in bundled_candidates {
+                if cand.is_file() {
+                    return Some(cand);
+                }
+            }
+        }
+    }
+
     let candidates = [
         "exiftool",
         "exiftool.exe",
