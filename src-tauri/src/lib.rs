@@ -1,16 +1,16 @@
 use importer_core::db::{AppSettings, Author, Database, Device};
 use importer_core::importer::{
-    build_import_plan, execute_import_plan, ImportExecutionReport, ImportPlanSummary,
-    ImportSourceRequest,
+    build_import_plan_with_progress, execute_import_plan_with_progress, ImportExecutionReport,
+    ImportPlanSummary, ImportSourceRequest,
 };
 use importer_core::metadata::find_exiftool;
 use importer_core::sources::list_removable_and_local_drives;
 use importer_core::sources::mtp::{list_mtp_devices, MtpDeviceInfo};
-use std::sync::Mutex;
-use tauri::State;
+use std::sync::{Arc, Mutex};
+use tauri::{AppHandle, Emitter, State};
 
 struct AppState {
-    db: Mutex<Database>,
+    db: Arc<Mutex<Database>>,
 }
 
 #[tauri::command]
@@ -104,24 +104,47 @@ fn clear_import_history(state: State<'_, AppState>) -> Result<usize, String> {
 
 #[tauri::command]
 async fn plan_import(
+    app: AppHandle,
     state: State<'_, AppState>,
     source: ImportSourceRequest,
     manual_author_override: Option<String>,
 ) -> Result<ImportPlanSummary, String> {
-    let db = state.db.lock().map_err(|e| e.to_string())?;
-    let settings = db.load_settings().map_err(|e| e.to_string())?;
-    build_import_plan(&db, &settings, &source, manual_author_override.as_deref())
+    let db_arc = Arc::clone(&state.db);
+    tokio::task::spawn_blocking(move || {
+        let db = db_arc.lock().map_err(|e| e.to_string())?;
+        let settings = db.load_settings().map_err(|e| e.to_string())?;
+        build_import_plan_with_progress(
+            &db,
+            &settings,
+            &source,
+            manual_author_override.as_deref(),
+            |ev| {
+                let _ = app.emit("import-progress", &ev);
+            },
+        )
         .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
 async fn run_import(
+    app: AppHandle,
     state: State<'_, AppState>,
     plan: ImportPlanSummary,
 ) -> Result<ImportExecutionReport, String> {
-    let db = state.db.lock().map_err(|e| e.to_string())?;
-    let settings = db.load_settings().map_err(|e| e.to_string())?;
-    execute_import_plan(&db, &settings, &plan).map_err(|e| e.to_string())
+    let db_arc = Arc::clone(&state.db);
+    tokio::task::spawn_blocking(move || {
+        let db = db_arc.lock().map_err(|e| e.to_string())?;
+        let settings = db.load_settings().map_err(|e| e.to_string())?;
+        execute_import_plan_with_progress(&db, &settings, &plan, |ev| {
+            let _ = app.emit("import-progress", &ev);
+        })
+        .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -129,7 +152,9 @@ pub fn run() {
     let db = Database::open_default().expect("Nie można otworzyć bazy SQLite");
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .manage(AppState { db: Mutex::new(db) })
+        .manage(AppState {
+            db: Arc::new(Mutex::new(db)),
+        })
         .invoke_handler(tauri::generate_handler![
             get_environment_status,
             list_mtp,

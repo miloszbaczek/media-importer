@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 
 interface Author {
@@ -61,6 +62,13 @@ interface ImportExecutionReport {
   skipped_duplicates: number;
   authors_written: number;
   errors: string[];
+}
+
+interface ProgressEvent {
+  phase: "scanning" | "importing";
+  current: number;
+  total: number;
+  current_file: string;
 }
 
 let currentPlan: ImportPlanSummary | null = null;
@@ -301,6 +309,28 @@ $("btn-clear-history").addEventListener("click", async () => {
   alert(`Wyczyszczono historię importu (usunięto wpisów: ${removed}).`);
 });
 
+function showProgress(phaseLabel: string, current: number, total: number, currentFile: string) {
+  $("progress-box").classList.remove("hidden");
+  $("progress-phase").textContent = phaseLabel;
+  const pct = total > 0 ? Math.min(100, Math.round((current / total) * 100)) : 0;
+  $("progress-counter").textContent = total > 0 ? `${current} / ${total} (${pct}%)` : "Przygotowanie...";
+  $<HTMLDivElement>("progress-fill").style.width = `${pct}%`;
+  $("progress-file").textContent = currentFile;
+}
+
+function hideProgress() {
+  $("progress-box").classList.add("hidden");
+}
+
+listen<ProgressEvent>("import-progress", (event) => {
+  const { phase, current, total, current_file } = event.payload;
+  const label =
+    phase === "scanning"
+      ? "Skanowanie i odczyt metadanych EXIF..."
+      : "Kopiowanie plików i zapis metadanych (NAS / dysk)...";
+  showProgress(label, current, total, current_file);
+});
+
 async function runDryRunPlan() {
   try {
     await saveSettingsFromUi();
@@ -314,6 +344,7 @@ async function runDryRunPlan() {
 
     const manualAuthor = $<HTMLSelectElement>("manual-author").value || null;
     $("btn-plan").textContent = "Skanowanie...";
+    showProgress("Przygotowanie skanowania źródła...", 0, 0, "");
     const plan = await invoke<ImportPlanSummary>("plan_import", {
       source,
       manualAuthorOverride: manualAuthor,
@@ -323,6 +354,7 @@ async function runDryRunPlan() {
   } catch (err) {
     alert(`Błąd planowania: ${err}`);
   } finally {
+    hideProgress();
     $("btn-plan").textContent = "Skanuj i pokaż podgląd (Dry Run)";
   }
 }
@@ -334,6 +366,7 @@ $("btn-execute").addEventListener("click", async () => {
   try {
     $<HTMLButtonElement>("btn-execute").disabled = true;
     $<HTMLButtonElement>("btn-execute").textContent = "Importowanie...";
+    showProgress("Rozpoczynanie importu...", 0, currentPlan.to_import, "");
     const report = await invoke<ImportExecutionReport>("run_import", { plan: currentPlan });
     const log = $("import-log");
     log.classList.remove("hidden");
@@ -345,6 +378,7 @@ $("btn-execute").addEventListener("click", async () => {
   } catch (err) {
     alert(`Błąd importu: ${err}`);
   } finally {
+    hideProgress();
     $<HTMLButtonElement>("btn-execute").textContent = "Rozpocznij import";
   }
 });

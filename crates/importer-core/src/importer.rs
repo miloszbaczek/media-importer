@@ -48,6 +48,14 @@ pub struct ImportExecutionReport {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProgressEvent {
+    pub phase: String,
+    pub current: usize,
+    pub total: usize,
+    pub current_file: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "kind")]
 pub enum ImportSourceRequest {
     LocalFolder { path: String },
@@ -62,14 +70,27 @@ pub fn compute_blake3(path: &Path) -> Result<String> {
     Ok(hasher.finalize().to_hex().to_string())
 }
 
-/// Scans the selected source, reads EXIF/Takeout/mtime metadata, resolves device->author mappings,
-/// computes BLAKE3 hashes for deduplication, and returns a Dry Run plan without modifying destination files.
 pub fn build_import_plan(
     db: &Database,
     settings: &AppSettings,
     source: &ImportSourceRequest,
     manual_author_override: Option<&str>,
 ) -> Result<ImportPlanSummary> {
+    build_import_plan_with_progress(db, settings, source, manual_author_override, |_| {})
+}
+
+/// Scans the selected source with progress callbacks, reads EXIF/Takeout/mtime metadata,
+/// resolves device->author mappings, and computes BLAKE3 hashes for deduplication.
+pub fn build_import_plan_with_progress<F>(
+    db: &Database,
+    settings: &AppSettings,
+    source: &ImportSourceRequest,
+    manual_author_override: Option<&str>,
+    mut on_progress: F,
+) -> Result<ImportPlanSummary>
+where
+    F: FnMut(ProgressEvent),
+{
     let dest_root = PathBuf::from(settings.dest_root.trim());
     anyhow::ensure!(
         !settings.dest_root.trim().is_empty(),
@@ -125,7 +146,14 @@ pub fn build_import_plan(
     let mut missing_author_count = 0usize;
     let mut unknown_date_count = 0usize;
 
-    for media in discovered {
+    let total_discovered = discovered.len();
+    for (idx, media) in discovered.into_iter().enumerate() {
+        on_progress(ProgressEvent {
+            phase: "scanning".to_string(),
+            current: idx + 1,
+            total: total_discovered,
+            current_file: format!("{}.{}", media.orig_name, media.ext),
+        });
         let local_path = media
             .local_path
             .as_ref()
@@ -237,23 +265,50 @@ pub fn build_import_plan(
     })
 }
 
-/// Executes a previously generated `ImportPlanSummary`.
 pub fn execute_import_plan(
     db: &Database,
     settings: &AppSettings,
     plan: &ImportPlanSummary,
 ) -> Result<ImportExecutionReport> {
+    execute_import_plan_with_progress(db, settings, plan, |_| {})
+}
+
+/// Executes a previously generated `ImportPlanSummary`, emitting progress events for each file.
+pub fn execute_import_plan_with_progress<F>(
+    db: &Database,
+    settings: &AppSettings,
+    plan: &ImportPlanSummary,
+    mut on_progress: F,
+) -> Result<ImportExecutionReport>
+where
+    F: FnMut(ProgressEvent),
+{
     let exiftool = find_exiftool(settings.exiftool_path.as_deref()).map(ExifToolRunner::new);
     let mut imported = 0usize;
     let mut skipped_duplicates = 0usize;
     let mut authors_written = 0usize;
     let mut errors = Vec::new();
+    let total_to_copy = plan.items.iter().filter(|i| !i.is_duplicate).count();
+    let mut processed_copy = 0usize;
 
     for item in &plan.items {
         if item.is_duplicate {
             skipped_duplicates += 1;
             continue;
         }
+        processed_copy += 1;
+        let file_label = item
+            .target_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or(&item.source_display)
+            .to_string();
+        on_progress(ProgressEvent {
+            phase: "importing".to_string(),
+            current: processed_copy,
+            total: total_to_copy,
+            current_file: file_label,
+        });
 
         let Some(src) = item.local_path.as_ref() else {
             errors.push(format!("Brak ścieżki źródłowej dla {}", item.source_display));
