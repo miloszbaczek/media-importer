@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Media Importer — Porządkowanie zdjęć i filmów</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-icon">📷</span>
+          <div>
+            <h1>Media Importer</h1>
+            <p class="subtitle">EXIF • Tokeny folderów • Autorzy i Urządzenia</p>
+          </div>
+        </div>
+        <div id="exiftool-badge" class="badge badge-warn">Sprawdzanie ExifTool...</div>
+      </header>
+
+      <nav class="tabs">
+        <button class="tab active" data-tab="import">Import i podgląd</button>
+        <button class="tab" data-tab="authors">Autorzy i urządzenia</button>
+        <button class="tab" data-tab="settings">Ustawienia i tokeny</button>
+      </nav>
+
+      <main class="content">
+        <!-- TAB: IMPORT -->
+        <section id="tab-import" class="tab-panel active">
+          <div class="grid-2">
+            <div class="card">
+              <h2>1. Źródło materiałów</h2>
+              <div class="field">
+                <label>Typ źródła</label>
+                <select id="source-kind">
+                  <option value="LocalFolder">Folder lokalny / karta SD / dysk USB / rozpakowany Takeout</option>
+                  <option value="TakeoutZip">Archiwum Google Takeout (.zip)</option>
+                  <option value="MtpDevice">Telefon / aparat przez USB (MTP/WPD)</option>
+                </select>
+              </div>
+
+              <div id="source-path-group" class="field">
+                <label>Ścieżka źródłowa</label>
+                <div class="row">
+                  <input id="source-path" type="text" placeholder="Wybierz folder, kartę SD lub plik ZIP..." />
+                  <button id="btn-browse-source" class="btn-secondary">Wybierz...</button>
+                </div>
+                <div id="quick-drives" class="chip-row"></div>
+              </div>
+
+              <div id="source-mtp-group" class="field hidden">
+                <label>Podłączone urządzenie MTP</label>
+                <div class="row">
+                  <select id="mtp-select"></select>
+                  <button id="btn-refresh-mtp" class="btn-secondary">Odśwież</button>
+                </div>
+              </div>
+
+              <div class="field">
+                <label>Domyślny autor (opcjonalnie, gdy brak w EXIF i bazie urządzeń)</label>
+                <select id="manual-author">
+                  <option value="">— Brak (tylko z EXIF lub bazy urządzeń) —</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="card">
+              <h2>2. Folder docelowy i szablon</h2>
+              <div class="field">
+                <label>Folder główny (docelowy)</label>
+                <div class="row">
+                  <input id="dest-root" type="text" placeholder="np. D:\Zdjęcia" />
+                  <button id="btn-browse-dest" class="btn-secondary">Wybierz...</button>
+                </div>
+              </div>
+
+              <div class="field">
+                <label>Szablon podkatalogów (tokeny)</label>
+                <input id="folder-template" type="text" placeholder="{YYYY}/{MM}/{DD}" />
+                <div class="chip-row">
+                  <button class="chip preset-btn" data-tpl="{YYYY}/{MM}/{DD}">YYYY/MM/DD</button>
+                  <button class="chip preset-btn" data-tpl="{YYYY-MM}">YYYY-MM</button>
+                  <button class="chip preset-btn" data-tpl="{YYYY}/{YYYY-MM}/{Author}">YYYY/YYYY-MM/Author</button>
+                  <button class="chip preset-btn" data-tpl="{YYYY}/{MM}/{Device}">YYYY/MM/Device</button>
+                </div>
+              </div>
+
+              <div class="actions-row">
+                <button id="btn-plan" class="btn-primary">Skanuj i pokaż podgląd (Dry Run)</button>
+                <button id="btn-execute" class="btn-success" disabled>Rozpocznij import</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="plan-summary" class="card hidden">
+            <div class="summary-bar">
+              <div><strong>Przeskanowano:</strong> <span id="sum-total">0</span></div>
+              <div><strong>Do importu:</strong> <span id="sum-import">0</span></div>
+              <div><strong>Duplikaty (pominięte):</strong> <span id="sum-dups">0</span></div>
+              <div><strong>Bez daty EXIF:</strong> <span id="sum-nodate">0</span></div>
+              <div><strong>Bez autora:</strong> <span id="sum-noauthor">0</span></div>
+            </div>
+            <div id="detected-devices-box" class="detected-devices hidden">
+              <div class="detected-devices-title">Wykryte urządzenia w skanie (przypisz do autora 1 kliknięciem):</div>
+              <div id="detected-devices-list" class="detected-devices-list"></div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Plik źródłowy</th>
+                    <th>Data</th>
+                    <th>Urządzenie</th>
+                    <th>Autor (EXIF / Baza)</th>
+                    <th>Ścieżka docelowa</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="plan-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div id="import-log" class="card hidden"></div>
+        </section>
+
+        <!-- TAB: AUTHORS & DEVICES -->
+        <section id="tab-authors" class="tab-panel">
+          <div class="grid-2">
+            <div class="card">
+              <h2>Autorzy zdjęć</h2>
+              <div class="row">
+                <input id="new-author-name" type="text" placeholder="Imię i nazwisko autora..." />
+                <button id="btn-add-author" class="btn-primary">Dodaj autora</button>
+              </div>
+              <ul id="authors-list" class="item-list"></ul>
+            </div>
+
+            <div class="card">
+              <h2>Urządzenia przypisane do autorów</h2>
+              <div class="field">
+                <label>Nazwa własna urządzenia</label>
+                <input id="dev-label" type="text" placeholder="np. iPhone 15 Jana" />
+              </div>
+              <div class="grid-2-tight">
+                <div class="field">
+                  <label>Producent (EXIF Make)</label>
+                  <input id="dev-make" type="text" placeholder="np. Apple, Sony" />
+                </div>
+                <div class="field">
+                  <label>Model (EXIF Model)</label>
+                  <input id="dev-model" type="text" placeholder="np. iPhone 15 Pro, ILCE-7M4" />
+                </div>
+              </div>
+              <div class="grid-2-tight">
+                <div class="field">
+                  <label>Numer seryjny (opcjonalnie)</label>
+                  <input id="dev-serial" type="text" placeholder="BodySerialNumber" />
+                </div>
+                <div class="field">
+                  <label>Przypisany autor</label>
+                  <select id="dev-author"></select>
+                </div>
+              </div>
+              <button id="btn-add-device" class="btn-primary">Zapisz urządzenie</button>
+              <ul id="devices-list" class="item-list"></ul>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB: SETTINGS -->
+        <section id="tab-settings" class="tab-panel">
+          <div class="card">
+            <h2>Reguły importu i metadanych</h2>
+            <div class="field">
+              <label>Szablon nazwy pliku (opcjonalnie, bez rozszerzenia — puste = oryginalna nazwa)</label>
+              <input id="filename-template" type="text" placeholder="np. {YYYY}{MM}{DD}_{HH}{mm}{ss}_{OrigName}" />
+            </div>
+            <div class="field">
+              <label>Folder dla plików bez daty</label>
+              <input id="unknown-date-folder" type="text" placeholder="_Nieznana_Data" />
+            </div>
+            <div class="checkbox-row">
+              <label><input id="opt-write-author" type="checkbox" /> Dopisuj autora do EXIF/XMP na skopiowanym pliku, jeśli w pliku brak autora</label>
+            </div>
+            <div class="checkbox-row">
+              <label><input id="opt-fallback-mtime" type="checkbox" /> Użyj daty modyfikacji pliku (mtime), jeśli brak daty w EXIF i Google Takeout JSON</label>
+            </div>
+            <div class="checkbox-row">
+              <label><input id="opt-move-local" type="checkbox" /> Przenoś pliki zamiast kopiować (dotyczy tylko folderów lokalnych)</label>
+            </div>
+            <div class="field">
+              <label>Ścieżka do ExifTool (opcjonalnie — puste = wykrywanie automatyczne)</label>
+              <input id="exiftool-path" type="text" placeholder="Automatycznie" />
+            </div>
+            <p class="hint">
+              Dostępne tokeny: <code>{YYYY}</code>, <code>{YY}</code>, <code>{MM}</code>, <code>{DD}</code>,
+              <code>{HH}</code>, <code>{mm}</code>, <code>{ss}</code>, <code>{YYYY-MM}</code>, <code>{YYYY-MM-DD}</code>,
+              <code>{Author}</code>, <code>{Device}</code>, <code>{Make}</code>, <code>{Model}</code>, <code>{OrigName}</code>.
+            </p>
+            <div class="actions-row">
+              <button id="btn-save-settings" class="btn-primary">Zapisz ustawienia</button>
+              <button id="btn-clear-history" class="btn-secondary">Wyczyść historię importu (indeks duplikatów)</button>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
