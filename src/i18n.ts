@@ -159,6 +159,7 @@ export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     errIndex: "Błąd indeksowania:",
     ambiguousDevice: "⚠️ niejednoznaczne (kilku autorów ma ten model)",
     btnUseForImport: "Wybierz dla tego importu",
+    btnAssignInTab: "Przypisz w zakładce Autorzy →",
   },
   en: {
     subtitle: "EXIF • Folder Tokens • Authors & Devices",
@@ -318,6 +319,7 @@ export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     errIndex: "Indexing error:",
     ambiguousDevice: "⚠️ ambiguous (multiple authors own this model)",
     btnUseForImport: "Use for this import",
+    btnAssignInTab: "Assign in Authors tab →",
   },
   de: {
     subtitle: "EXIF • Ordner-Token • Autoren & Geräte",
@@ -477,6 +479,7 @@ export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     errIndex: "Indizierungsfehler:",
     ambiguousDevice: "⚠️ mehrdeutig (mehrere Autoren besitzen dieses Modell)",
     btnUseForImport: "Für diesen Import wählen",
+    btnAssignInTab: "Im Tab Autoren zuweisen →",
   },
   es: {
     subtitle: "EXIF • Tokens de carpetas • Autores y Dispositivos",
@@ -636,6 +639,7 @@ export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     errIndex: "Error de indexación:",
     ambiguousDevice: "⚠️ ambiguo (varios autores tienen este modelo)",
     btnUseForImport: "Usar para esta importación",
+    btnAssignInTab: "Asignar en pestaña Autores →",
   },
   it: {
     subtitle: "EXIF • Token cartelle • Autori e Dispositivi",
@@ -795,6 +799,7 @@ export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     errIndex: "Errore di indicizzazione:",
     ambiguousDevice: "⚠️ ambiguo (più autori hanno questo modello)",
     btnUseForImport: "Usa per questa importazione",
+    btnAssignInTab: "Assegna nella scheda Autori →",
   },
 };
 

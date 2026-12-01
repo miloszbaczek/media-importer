@@ -110,6 +110,7 @@ interface ArchiveIndexReport {
 let currentPlan: ImportPlanSummary | null = null;
 let planDirty = false;
 let deviceAuthorOverrides: Record<string, string> = {};
+let editingDeviceId: number | null = null;
 let cachedAuthors: Author[] = [];
 type SortKey = "source" | "date" | "device" | "author" | "target" | "status";
 let sortKey: SortKey | null = null;
@@ -118,13 +119,18 @@ let currentLang: Lang = getInitialLang();
 const tr = (key: string) => t(currentLang, key);
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
+function activateTab(tabName: string) {
+  document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
+  document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
+  const btn = document.querySelector<HTMLButtonElement>(`.tab[data-tab="${tabName}"]`);
+  if (btn) btn.classList.add("active");
+  $(`tab-${tabName}`).classList.add("active");
+}
+
 // Tabs
 document.querySelectorAll<HTMLButtonElement>(".tab").forEach((btn) => {
   btn.addEventListener("click", () => {
-    document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
-    document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
-    btn.classList.add("active");
-    $(`tab-${btn.dataset.tab}`).classList.add("active");
+    if (btn.dataset.tab) activateTab(btn.dataset.tab);
   });
 });
 
@@ -369,13 +375,37 @@ async function refreshAuthorsAndDevices() {
   authorsList.innerHTML = "";
   const manualSel = $<HTMLSelectElement>("manual-author");
   const devAuthorSel = $<HTMLSelectElement>("dev-author");
+  const prevManual = manualSel.value;
+  const prevDevAuthor = devAuthorSel.value;
 
-  manualSel.innerHTML = '<option value="">— Brak (tylko z EXIF lub bazy urządzeń) —</option>';
+  manualSel.innerHTML = `<option value="">${escapeHtml(tr("optNoAuthor"))}</option>`;
   devAuthorSel.innerHTML = "";
 
   for (const a of authors) {
+    const authorDevices = devices.filter((d) => d.author_id === a.id);
+    const devSummary =
+      authorDevices.length > 0
+        ? `<br><small style="color: var(--muted)">${authorDevices.map((d) => escapeHtml(d.label)).join(" • ")}</small>`
+        : "";
+
     const li = document.createElement("li");
-    li.innerHTML = `<span>${escapeHtml(a.name)}</span>`;
+    li.innerHTML = `<div><strong>${escapeHtml(a.name)}</strong> (${authorDevices.length})${devSummary}</div>`;
+
+    const btnGroup = document.createElement("div");
+    btnGroup.style.display = "flex";
+    btnGroup.style.gap = "6px";
+
+    const addDevBtn = document.createElement("button");
+    addDevBtn.className = "btn-secondary";
+    addDevBtn.style.padding = "4px 10px";
+    addDevBtn.style.fontSize = "12px";
+    addDevBtn.textContent = "+";
+    addDevBtn.title = tr("secDevicesTitle");
+    addDevBtn.onclick = () => {
+      devAuthorSel.value = String(a.id);
+      $<HTMLInputElement>("dev-make").focus();
+    };
+
     const delBtn = document.createElement("button");
     delBtn.className = "btn-danger";
     delBtn.textContent = tr("btnDelete");
@@ -383,7 +413,10 @@ async function refreshAuthorsAndDevices() {
       await invoke("delete_author", { id: a.id });
       await refreshAuthorsAndDevices();
     };
-    li.appendChild(delBtn);
+
+    btnGroup.appendChild(addDevBtn);
+    btnGroup.appendChild(delBtn);
+    li.appendChild(btnGroup);
     authorsList.appendChild(li);
 
     const o1 = document.createElement("option");
@@ -397,12 +430,39 @@ async function refreshAuthorsAndDevices() {
     devAuthorSel.appendChild(o2);
   }
 
+  if (prevManual && Array.from(manualSel.options).some((o) => o.value === prevManual)) {
+    manualSel.value = prevManual;
+  }
+  if (prevDevAuthor && Array.from(devAuthorSel.options).some((o) => o.value === prevDevAuthor)) {
+    devAuthorSel.value = prevDevAuthor;
+  }
+
   const devicesList = $("devices-list");
   devicesList.innerHTML = "";
   for (const d of devices) {
     const li = document.createElement("li");
     const sn = d.serial_number ? ` • SN: ${escapeHtml(d.serial_number)}` : "";
     li.innerHTML = `<div><strong>${escapeHtml(d.label)}</strong><br><small>${escapeHtml(d.make)} ${escapeHtml(d.model)}${sn} → ${escapeHtml(d.author_name || "")}</small></div>`;
+
+    const btnGroup = document.createElement("div");
+    btnGroup.style.display = "flex";
+    btnGroup.style.gap = "6px";
+
+    const editBtn = document.createElement("button");
+    editBtn.className = "btn-secondary";
+    editBtn.style.padding = "4px 10px";
+    editBtn.style.fontSize = "12px";
+    editBtn.textContent = "✎";
+    editBtn.onclick = () => {
+      editingDeviceId = d.id;
+      $<HTMLInputElement>("dev-label").value = d.label;
+      $<HTMLInputElement>("dev-make").value = d.make;
+      $<HTMLInputElement>("dev-model").value = d.model;
+      $<HTMLInputElement>("dev-serial").value = d.serial_number || "";
+      devAuthorSel.value = String(d.author_id);
+      $<HTMLInputElement>("dev-label").focus();
+    };
+
     const delBtn = document.createElement("button");
     delBtn.className = "btn-danger";
     delBtn.textContent = tr("btnDelete");
@@ -410,7 +470,10 @@ async function refreshAuthorsAndDevices() {
       await invoke("delete_device", { id: d.id });
       await refreshAuthorsAndDevices();
     };
-    li.appendChild(delBtn);
+
+    btnGroup.appendChild(editBtn);
+    btnGroup.appendChild(delBtn);
+    li.appendChild(btnGroup);
     devicesList.appendChild(li);
   }
 }
@@ -460,9 +523,10 @@ $("btn-refresh-mtp").addEventListener("click", async () => {
 $("btn-add-author").addEventListener("click", async () => {
   const input = $<HTMLInputElement>("new-author-name");
   if (!input.value.trim()) return;
-  await invoke("create_author", { name: input.value.trim() });
+  const created = await invoke<Author>("create_author", { name: input.value.trim() });
   input.value = "";
   await refreshAuthorsAndDevices();
+  $<HTMLSelectElement>("dev-author").value = String(created.id);
 });
 
 $("btn-add-device").addEventListener("click", async () => {
@@ -484,18 +548,51 @@ $("btn-add-device").addEventListener("click", async () => {
 
   try {
     await invoke("upsert_device", {
-      id: null,
+      id: editingDeviceId,
       label,
       make,
       model,
       serialNumber: serial,
       authorId,
     });
+    editingDeviceId = null;
     $<HTMLInputElement>("dev-label").value = "";
     $<HTMLInputElement>("dev-make").value = "";
     $<HTMLInputElement>("dev-model").value = "";
     $<HTMLInputElement>("dev-serial").value = "";
     await refreshAuthorsAndDevices();
+
+    if (currentPlan) {
+      const folderTpl = $<HTMLInputElement>("folder-template").value;
+      const fileTpl = $<HTMLInputElement>("filename-template").value;
+      if (folderTpl.includes("{Author}") || fileTpl.includes("{Author}")) {
+        await runDryRunPlan();
+      } else {
+        const authorName =
+          cachedAuthors.find((a) => a.id === authorId)?.name || "";
+        const mLow = make.toLowerCase();
+        const modLow = model.toLowerCase();
+        const snLow = (serial || "").toLowerCase();
+        const writeMissing = $<HTMLInputElement>("opt-write-author").checked;
+        let missingCount = 0;
+        for (const item of currentPlan.items) {
+          const im = (item.detected_make || "").trim().toLowerCase();
+          const imod = (item.detected_model || "").trim().toLowerCase();
+          const isn = (item.detected_serial || "").trim().toLowerCase();
+          const matchesDevice =
+            (im === mLow && imod === modLow && (!snLow || isn === snLow)) ||
+            (!mLow && (imod === modLow || `${im} ${imod}`.trim() === modLow));
+          if (matchesDevice && !item.resolved_author && authorName) {
+            item.resolved_author = authorName;
+            item.ambiguous_authors = [];
+            item.will_write_author = writeMissing;
+          }
+          if (!item.resolved_author) missingCount += 1;
+        }
+        currentPlan.missing_author_count = missingCount;
+        renderPlan(currentPlan);
+      }
+    }
   } catch (err) {
     alert(`Błąd zapisu urządzenia: ${err}`);
   }
@@ -857,46 +954,61 @@ function renderDetectedDevices(plan: ImportPlanSummary) {
         };
         actions.appendChild(sel);
         actions.appendChild(btn);
-      } else if (cachedAuthors.length === 0) {
-        const hint = document.createElement("span");
-        hint.className = "hint";
-        hint.textContent = tr("addAuthorFirst");
-        actions.appendChild(hint);
       } else {
-        const sel = document.createElement("select");
-        for (const a of cachedAuthors) {
-          const opt = document.createElement("option");
-          opt.value = String(a.id);
-          opt.textContent = a.name;
-          sel.appendChild(opt);
+        if (cachedAuthors.length > 0) {
+          const sel = document.createElement("select");
+          for (const a of cachedAuthors) {
+            const opt = document.createElement("option");
+            opt.value = String(a.id);
+            opt.textContent = a.name;
+            sel.appendChild(opt);
+          }
+
+          const btn = document.createElement("button");
+          btn.className = "btn-primary";
+          btn.textContent = tr("btnAssignAuthor");
+          btn.onclick = async () => {
+            btn.disabled = true;
+            btn.textContent = tr("btnSaving");
+            try {
+              await invoke("upsert_device", {
+                id: null,
+                label: labelText,
+                make: g.make,
+                model: g.model,
+                serialNumber: g.serial,
+                authorId: Number(sel.value),
+              });
+              await refreshAuthorsAndDevices();
+              await runDryRunPlan();
+            } catch (err) {
+              alert(`Błąd przypisywania urządzenia: ${err}`);
+              btn.disabled = false;
+              btn.textContent = tr("btnAssignAuthor");
+            }
+          };
+
+          actions.appendChild(sel);
+          actions.appendChild(btn);
         }
 
-        const btn = document.createElement("button");
-        btn.className = "btn-primary";
-        btn.textContent = tr("btnAssignAuthor");
-        btn.onclick = async () => {
-          btn.disabled = true;
-          btn.textContent = tr("btnSaving");
-          try {
-            await invoke("upsert_device", {
-              id: null,
-              label: labelText,
-              make: g.make,
-              model: g.model,
-              serialNumber: g.serial,
-              authorId: Number(sel.value),
-            });
-            await refreshAuthorsAndDevices();
-            await runDryRunPlan();
-          } catch (err) {
-            alert(`Błąd przypisywania urządzenia: ${err}`);
-            btn.disabled = false;
-            btn.textContent = "Przypisz do autora";
+        const tabBtn = document.createElement("button");
+        tabBtn.className = "btn-secondary";
+        tabBtn.textContent = tr("btnAssignInTab");
+        tabBtn.onclick = () => {
+          editingDeviceId = null;
+          $<HTMLInputElement>("dev-label").value = labelText;
+          $<HTMLInputElement>("dev-make").value = g.make;
+          $<HTMLInputElement>("dev-model").value = g.model;
+          $<HTMLInputElement>("dev-serial").value = g.serial || "";
+          activateTab("authors");
+          if (cachedAuthors.length === 0) {
+            $<HTMLInputElement>("new-author-name").focus();
+          } else {
+            $<HTMLSelectElement>("dev-author").focus();
           }
         };
-
-        actions.appendChild(sel);
-        actions.appendChild(btn);
+        actions.appendChild(tabBtn);
       }
       row.appendChild(actions);
     }
