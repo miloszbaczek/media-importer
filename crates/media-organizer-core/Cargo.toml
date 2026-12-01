@@ -1,0 +1,13 @@
+[package]
+name = "media-organizer-core"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Pure-Rust media organization, token templating, device-to-author mapping, and content hashing core."
+
+[dependencies]
+anyhow = "1.0"
+blake3 = "1.5"
+chrono = { version = "0.4", features = ["serde"] }
+regex = "1.11"
+serde = { version = "1.0", features = ["derive"] }

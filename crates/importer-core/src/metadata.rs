@@ -1,4 +1,5 @@
 use crate::formats::supports_fast_rust_read;
+use crate::ports::MetadataAuthorWriter;
 use anyhow::{Context, Result};
 use chrono::NaiveDateTime;
 use nom_exif::{MediaParser, MediaSource, TrackInfo, TrackInfoTag};
@@ -230,6 +231,12 @@ impl ExifToolRunner {
             &path_str,
         ])?;
         Ok(())
+    }
+}
+
+impl MetadataAuthorWriter for ExifToolRunner {
+    fn write_author(&self, path: &Path, author: &str) -> Result<()> {
+        ExifToolRunner::write_author(self, path, author)
     }
 }
 

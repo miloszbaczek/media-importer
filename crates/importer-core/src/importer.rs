@@ -1,11 +1,14 @@
+use crate::author_rules::AuthorMatch;
 use crate::db::{AppSettings, Database, MediaMode};
 use crate::formats::{classify_extension, MediaKind};
+pub use crate::hash::{compute_blake3, compute_jpeg_scan_blake3};
 use crate::metadata::{find_exiftool, read_metadata_hybrid, ExifToolRunner};
 use crate::sources::mtp::{download_mtp_object, scan_mtp_device};
 use crate::sources::{scan_local_directory, scan_takeout_zip, DiscoveredMedia, SourceKind};
 use crate::tokens::{resolve_filename_template, resolve_folder_template, unique_target_path, TokenContext};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use walkdir::WalkDir;
@@ -35,6 +38,7 @@ pub struct ImportPlanItem {
     pub detected_serial: Option<String>,
     pub existing_author: Option<String>,
     pub resolved_author: Option<String>,
+    pub ambiguous_authors: Vec<String>,
     pub will_write_author: bool,
     pub timestamp_display: Option<String>,
     pub size_bytes: u64,
@@ -80,59 +84,13 @@ pub enum ImportSourceRequest {
     MtpDevice { device_id: String },
 }
 
-pub fn compute_blake3(path: &Path) -> Result<String> {
-    let mut file = std::fs::File::open(path)?;
-    let mut hasher = blake3::Hasher::new();
-    std::io::copy(&mut file, &mut hasher)?;
-    Ok(hasher.finalize().to_hex().to_string())
-}
-
-/// For JPEG files, hashes only the compressed image bitstream from the Start-Of-Scan (`0xFF 0xDA`)
-/// marker to EOF, ignoring EXIF/XMP/IPTC metadata headers added after import.
-pub fn compute_jpeg_scan_blake3(path: &Path) -> Option<String> {
-    let ext = path.extension().and_then(|e| e.to_str())?.to_ascii_lowercase();
-    if !matches!(ext.as_str(), "jpg" | "jpeg" | "jpe" | "jfif") {
-        return None;
-    }
-    let data = std::fs::read(path).ok()?;
-    if data.len() < 4 || data[0] != 0xFF || data[1] != 0xD8 {
-        return None;
-    }
-    let mut i = 2usize;
-    while i + 3 < data.len() {
-        if data[i] != 0xFF {
-            i += 1;
-            continue;
-        }
-        let marker = data[i + 1];
-        if marker == 0xDA {
-            // SOS marker: hash from here to end of file
-            let hash = blake3::hash(&data[i..]);
-            return Some(hash.to_hex().to_string());
-        }
-        if marker == 0xD9 || marker == 0x00 {
-            break;
-        }
-        if (0xD0..=0xD8).contains(&marker) || marker == 0x01 {
-            i += 2;
-            continue;
-        }
-        let seg_len = u16::from_be_bytes([data[i + 2], data[i + 3]]) as usize;
-        if seg_len < 2 {
-            break;
-        }
-        i += 2 + seg_len;
-    }
-    None
-}
-
 pub fn build_import_plan(
     db: &Database,
     settings: &AppSettings,
     source: &ImportSourceRequest,
     manual_author_override: Option<&str>,
 ) -> Result<ImportPlanSummary> {
-    build_import_plan_with_progress(db, settings, source, manual_author_override, |_| {})
+    build_import_plan_with_progress(db, settings, source, manual_author_override, None, |_| {})
 }
 
 /// Scans the selected source with progress callbacks, reads EXIF/Takeout/mtime metadata,
@@ -142,6 +100,7 @@ pub fn build_import_plan_with_progress<F>(
     settings: &AppSettings,
     source: &ImportSourceRequest,
     manual_author_override: Option<&str>,
+    device_overrides: Option<&HashMap<String, String>>,
     mut on_progress: F,
 ) -> Result<ImportPlanSummary>
 where
@@ -295,22 +254,39 @@ where
             unknown_date_count += 1;
         }
 
-        let mapped_author = db.find_author_for_device(
+        let device_key = format!(
+            "{}|{}|{}",
+            meta.make.as_deref().unwrap_or("").trim().to_ascii_lowercase(),
+            meta.model.as_deref().unwrap_or("").trim().to_ascii_lowercase(),
+            meta.serial_number.as_deref().unwrap_or("").trim().to_ascii_lowercase(),
+        );
+        let per_device_override = device_overrides
+            .and_then(|map| map.get(&device_key))
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+
+        let manual_override = manual_author_override
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string);
+
+        let author_match = db.find_author_match_for_device(
             meta.make.as_deref(),
             meta.model.as_deref(),
             meta.serial_number.as_deref(),
         )?;
 
-        let resolved_author = meta
-            .author
-            .clone()
-            .or(mapped_author)
-            .or_else(|| {
-                manual_author_override
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .map(ToString::to_string)
-            });
+        let (resolved_author, ambiguous_authors) = if meta.author.is_some() {
+            (meta.author.clone(), Vec::new())
+        } else if let Some(ov) = per_device_override.or(manual_override) {
+            (Some(ov), Vec::new())
+        } else {
+            match author_match {
+                AuthorMatch::Resolved(name) => (Some(name), Vec::new()),
+                AuthorMatch::Ambiguous(candidates) => (None, candidates),
+                AuthorMatch::None => (None, Vec::new()),
+            }
+        };
 
         let will_write_author =
             settings.write_missing_author && meta.author.is_none() && resolved_author.is_some();
@@ -421,6 +397,7 @@ where
             detected_serial: meta.serial_number,
             existing_author: meta.author,
             resolved_author,
+            ambiguous_authors,
             will_write_author,
             timestamp_display: effective_ts.map(|d| d.format("%Y-%m-%d %H:%M:%S").to_string()),
             size_bytes: media.size_bytes,

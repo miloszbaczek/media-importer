@@ -1736,6 +1736,7 @@ dependencies = [
  "chrono",
  "dirs 6.0.0",
  "kamadak-exif",
+ "media-organizer-core",
  "nom-exif",
  "regex",
  "rusqlite",
@@ -2201,6 +2202,17 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "tokio",
+]
+
+[[package]]
+name = "media-organizer-core"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "blake3",
+ "chrono",
+ "regex",
+ "serde",
 ]
 
 [[package]]

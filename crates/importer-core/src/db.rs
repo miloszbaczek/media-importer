@@ -1,4 +1,8 @@
 use anyhow::{Context, Result};
+use media_organizer_core::author_rules::{
+    resolve_author_for_device, resolve_author_match, AuthorMatch, DeviceAuthorRule,
+};
+use media_organizer_core::ports::{DeviceRuleStore, HashDedupeStore};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -317,77 +321,25 @@ impl Database {
     }
 
     /// Resolves the author name for a device using Make + Model + optional SerialNumber.
-    /// Prefers an exact serial match when `serial` is present; falls back to Make + Model without serial.
+    /// Delegates to `media_organizer_core::author_rules::resolve_author_for_device`.
     pub fn find_author_for_device(
         &self,
         make: Option<&str>,
         model: Option<&str>,
         serial: Option<&str>,
     ) -> Result<Option<String>> {
-        let make_n = make.unwrap_or("").trim().to_ascii_lowercase();
-        let model_n = model.unwrap_or("").trim().to_ascii_lowercase();
-        if make_n.is_empty() && model_n.is_empty() {
-            return Ok(None);
-        }
+        let rules = self.list_device_author_rules()?;
+        Ok(resolve_author_for_device(&rules, make, model, serial))
+    }
 
-        if let Some(sn) = serial.map(str::trim).filter(|s| !s.is_empty()) {
-            let found: Option<String> = self
-                .conn
-                .query_row(
-                    "SELECT a.name FROM devices d
-                     JOIN authors a ON a.id = d.author_id
-                     WHERE lower(trim(d.make)) = ?1
-                       AND lower(trim(d.model)) = ?2
-                       AND lower(trim(coalesce(d.serial_number, ''))) = ?3
-                     LIMIT 1",
-                    params![make_n, model_n, sn.to_ascii_lowercase()],
-                    |r| r.get(0),
-                )
-                .optional()?;
-            if found.is_some() {
-                return Ok(found);
-            }
-        }
-
-        let found: Option<String> = self
-            .conn
-            .query_row(
-                "SELECT a.name FROM devices d
-                 JOIN authors a ON a.id = d.author_id
-                 WHERE lower(trim(d.make)) = ?1
-                   AND lower(trim(d.model)) = ?2
-                   AND (d.serial_number IS NULL OR trim(d.serial_number) = '')
-                 LIMIT 1",
-                params![make_n, model_n],
-                |r| r.get(0),
-            )
-            .optional()?;
-        if found.is_some() {
-            return Ok(found);
-        }
-
-        // Fallback: match when user left `make` empty and put "Make Model" or just "Model" into `model`
-        let combined = if make_n.is_empty() {
-            model_n.clone()
-        } else if model_n.is_empty() {
-            make_n.clone()
-        } else {
-            format!("{make_n} {model_n}")
-        };
-        let fallback: Option<String> = self
-            .conn
-            .query_row(
-                "SELECT a.name FROM devices d
-                 JOIN authors a ON a.id = d.author_id
-                 WHERE trim(d.make) = ''
-                   AND (lower(trim(d.model)) = ?1 OR lower(trim(d.model)) = ?2)
-                   AND (d.serial_number IS NULL OR trim(d.serial_number) = '')
-                 LIMIT 1",
-                params![model_n, combined],
-                |r| r.get(0),
-            )
-            .optional()?;
-        Ok(fallback)
+    pub fn find_author_match_for_device(
+        &self,
+        make: Option<&str>,
+        model: Option<&str>,
+        serial: Option<&str>,
+    ) -> Result<AuthorMatch> {
+        let rules = self.list_device_author_rules()?;
+        Ok(resolve_author_match(&rules, make, model, serial))
     }
 
     pub fn has_hash(&self, blake3_hash: &str) -> Result<Option<String>> {
@@ -508,6 +460,31 @@ impl Database {
             params![json],
         )?;
         Ok(())
+    }
+}
+
+impl DeviceRuleStore for Database {
+    fn list_device_author_rules(&self) -> Result<Vec<DeviceAuthorRule>> {
+        let devices = self.list_devices()?;
+        Ok(devices
+            .into_iter()
+            .map(|d| DeviceAuthorRule {
+                make: d.make,
+                model: d.model,
+                serial_number: d.serial_number,
+                author_name: d.author_name.unwrap_or_default(),
+            })
+            .collect())
+    }
+}
+
+impl HashDedupeStore for Database {
+    fn find_by_file_hash(&self, blake3_hash: &str) -> Result<Option<String>> {
+        self.has_hash(blake3_hash)
+    }
+
+    fn find_by_pixel_hash(&self, pixel_hash: &str) -> Result<Option<String>> {
+        self.has_pixel_hash(pixel_hash)
     }
 }
 

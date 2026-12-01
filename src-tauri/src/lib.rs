@@ -200,6 +200,7 @@ async fn plan_import(
     state: State<'_, AppState>,
     source: ImportSourceRequest,
     manual_author_override: Option<String>,
+    device_overrides: Option<std::collections::HashMap<String, String>>,
 ) -> Result<ImportPlanSummary, String> {
     let db_arc = Arc::clone(&state.db);
     tokio::task::spawn_blocking(move || {
@@ -210,6 +211,7 @@ async fn plan_import(
             &settings,
             &source,
             manual_author_override.as_deref(),
+            device_overrides.as_ref(),
             |ev| {
                 let _ = app.emit("import-progress", &ev);
             },

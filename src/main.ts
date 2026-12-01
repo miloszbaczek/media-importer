@@ -66,6 +66,7 @@ interface ImportPlanItem {
   detected_model: string | null;
   detected_serial: string | null;
   resolved_author: string | null;
+  ambiguous_authors: string[];
   will_write_author: boolean;
   timestamp_display: string | null;
 }
@@ -108,6 +109,7 @@ interface ArchiveIndexReport {
 
 let currentPlan: ImportPlanSummary | null = null;
 let planDirty = false;
+let deviceAuthorOverrides: Record<string, string> = {};
 let cachedAuthors: Author[] = [];
 type SortKey = "source" | "date" | "device" | "author" | "target" | "status";
 let sortKey: SortKey | null = null;
@@ -129,6 +131,7 @@ document.querySelectorAll<HTMLButtonElement>(".tab").forEach((btn) => {
 function clearDryRunResults() {
   currentPlan = null;
   planDirty = false;
+  deviceAuthorOverrides = {};
   $("plan-summary").classList.add("hidden");
   $("import-log").classList.add("hidden");
   $("media-mode-warn").classList.add("hidden");
@@ -622,6 +625,8 @@ async function runDryRunPlan() {
     const plan = await invoke<ImportPlanSummary>("plan_import", {
       source,
       manualAuthorOverride: manualAuthor,
+      deviceOverrides:
+        Object.keys(deviceAuthorOverrides).length > 0 ? deviceAuthorOverrides : null,
     });
     currentPlan = plan;
     planDirty = false;
@@ -759,11 +764,13 @@ function renderDetectedDevices(plan: ImportPlanSummary) {
   const groups = new Map<
     string,
     {
+      key: string;
       make: string;
       model: string;
       serial: string | null;
       count: number;
       assignedAuthor: string | null;
+      ambiguousAuthors: string[];
     }
   >();
 
@@ -780,13 +787,18 @@ function renderDetectedDevices(plan: ImportPlanSummary) {
       if (!existing.assignedAuthor && item.resolved_author) {
         existing.assignedAuthor = item.resolved_author;
       }
+      if (existing.ambiguousAuthors.length === 0 && item.ambiguous_authors?.length) {
+        existing.ambiguousAuthors = item.ambiguous_authors;
+      }
     } else {
       groups.set(key, {
+        key,
         make,
         model,
         serial,
         count: 1,
         assignedAuthor: item.resolved_author,
+        ambiguousAuthors: item.ambiguous_authors || [],
       });
     }
   }
@@ -803,9 +815,12 @@ function renderDetectedDevices(plan: ImportPlanSummary) {
 
     const labelText = [g.make, g.model].filter(Boolean).join(" ");
     const snText = g.serial ? ` • SN: ${escapeHtml(g.serial)}` : "";
+    const isAmbiguous = !g.assignedAuthor && g.ambiguousAuthors.length > 1;
     const statusText = g.assignedAuthor
       ? `→ <strong>${escapeHtml(g.assignedAuthor)}</strong>`
-      : `<span style="color: var(--warn)">${escapeHtml(tr("noAssignedAuthor"))}</span>`;
+      : isAmbiguous
+        ? `<span style="color: var(--warn)">${escapeHtml(tr("ambiguousDevice"))}</span>`
+        : `<span style="color: var(--warn)">${escapeHtml(tr("noAssignedAuthor"))}</span>`;
 
     const info = document.createElement("div");
     info.className = "detected-device-info";
@@ -816,7 +831,33 @@ function renderDetectedDevices(plan: ImportPlanSummary) {
       const actions = document.createElement("div");
       actions.className = "detected-device-actions";
 
-      if (cachedAuthors.length === 0) {
+      if (isAmbiguous) {
+        const sel = document.createElement("select");
+        for (const name of g.ambiguousAuthors) {
+          const opt = document.createElement("option");
+          opt.value = name;
+          opt.textContent = name;
+          sel.appendChild(opt);
+        }
+        for (const a of cachedAuthors) {
+          if (!g.ambiguousAuthors.includes(a.name)) {
+            const opt = document.createElement("option");
+            opt.value = a.name;
+            opt.textContent = a.name;
+            sel.appendChild(opt);
+          }
+        }
+
+        const btn = document.createElement("button");
+        btn.className = "btn-warn";
+        btn.textContent = tr("btnUseForImport");
+        btn.onclick = async () => {
+          deviceAuthorOverrides[g.key] = sel.value;
+          await runDryRunPlan();
+        };
+        actions.appendChild(sel);
+        actions.appendChild(btn);
+      } else if (cachedAuthors.length === 0) {
         const hint = document.createElement("span");
         hint.className = "hint";
         hint.textContent = tr("addAuthorFirst");

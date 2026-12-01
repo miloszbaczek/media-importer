@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
+    "crates/media-organizer-core",
     "crates/importer-core",
     "src-tauri",
 ]

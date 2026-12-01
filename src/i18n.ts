@@ -19,7 +19,7 @@ export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     lblMtpDevice: "Podłączone urządzenie MTP",
     btnRefresh: "Odśwież",
     noMtp: "Brak wykrytych urządzeń MTP",
-    lblManualAuthor: "Domyślny autor (opcjonalnie, gdy brak w EXIF i bazie urządzeń)",
+    lblManualAuthor: "Domyślny autor (nadpisuje reguły urządzeń, gdy brak w EXIF)",
     optNoAuthor: "— Brak (tylko z EXIF lub bazy urządzeń) —",
     secDestTitle: "2. Folder docelowy i szablon",
     lblDestRoot: "Folder główny (docelowy)",
@@ -157,6 +157,8 @@ export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     indexNew: "Nowo zindeksowane:",
     indexSkipped: "Już w bazie (pominięte):",
     errIndex: "Błąd indeksowania:",
+    ambiguousDevice: "⚠️ niejednoznaczne (kilku autorów ma ten model)",
+    btnUseForImport: "Wybierz dla tego importu",
   },
   en: {
     subtitle: "EXIF • Folder Tokens • Authors & Devices",
@@ -176,7 +178,7 @@ export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     lblMtpDevice: "Connected MTP device",
     btnRefresh: "Refresh",
     noMtp: "No MTP devices detected",
-    lblManualAuthor: "Default author (optional, when missing in EXIF and device DB)",
+    lblManualAuthor: "Default author (overrides device rules when missing in EXIF)",
     optNoAuthor: "— None (EXIF or device database only) —",
     secDestTitle: "2. Destination Folder & Template",
     lblDestRoot: "Main destination folder",
@@ -314,6 +316,8 @@ export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     indexNew: "Newly indexed:",
     indexSkipped: "Already indexed (skipped):",
     errIndex: "Indexing error:",
+    ambiguousDevice: "⚠️ ambiguous (multiple authors own this model)",
+    btnUseForImport: "Use for this import",
   },
   de: {
     subtitle: "EXIF • Ordner-Token • Autoren & Geräte",
@@ -471,6 +475,8 @@ export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     indexNew: "Neu indiziert:",
     indexSkipped: "Bereits indiziert (übersprungen):",
     errIndex: "Indizierungsfehler:",
+    ambiguousDevice: "⚠️ mehrdeutig (mehrere Autoren besitzen dieses Modell)",
+    btnUseForImport: "Für diesen Import wählen",
   },
   es: {
     subtitle: "EXIF • Tokens de carpetas • Autores y Dispositivos",
@@ -628,6 +634,8 @@ export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     indexNew: "Recién indexados:",
     indexSkipped: "Ya indexados (omitidos):",
     errIndex: "Error de indexación:",
+    ambiguousDevice: "⚠️ ambiguo (varios autores tienen este modelo)",
+    btnUseForImport: "Usar para esta importación",
   },
   it: {
     subtitle: "EXIF • Token cartelle • Autori e Dispositivi",
@@ -785,6 +793,8 @@ export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     indexNew: "Nuovi indicizzati:",
     indexSkipped: "Già indicizzati (ignorati):",
     errIndex: "Errore di indicizzazione:",
+    ambiguousDevice: "⚠️ ambiguo (più autori hanno questo modello)",
+    btnUseForImport: "Usa per questa importazione",
   },
 };
 
